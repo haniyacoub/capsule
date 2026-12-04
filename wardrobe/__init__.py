@@ -40,6 +40,7 @@ Module map (each file does one job):
         rows.py, google.py, awin_csv.py, tradedoubler.py   reading each format into product rows
     app.py          the web pages
     owner.py        the owner's pages (every store's catalogue, /stores) and `python -m wardrobe owner`
+    trial.py        a trial with invited people: what is counted, and `python -m wardrobe trial`
 
 Running for customers (see PRODUCTION.md):
 

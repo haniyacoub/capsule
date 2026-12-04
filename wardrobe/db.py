@@ -31,7 +31,7 @@ from datetime import datetime
 
 from . import paths, settings
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 LOCAL_USER_ID = 1
 
 # SQLite 3.51.0 and 3.51.1 can deadlock when threads of one process open and close connections at the same moment,
@@ -200,6 +200,22 @@ CREATE TABLE IF NOT EXISTS owners_to_be (   -- `python -m wardrobe owner add EMA
     email    TEXT PRIMARY KEY,
     added_at TEXT NOT NULL
 );
+"""
+
+
+# Added in version 13: what an account did, counted for the owner while a trial runs (trial.py): that it opened its
+# outfits, its shopping list or "Buy this outfit", that it asked for an AI picture, and that it followed a link to a
+# store, with the store's host name. Nothing else: no page address, no product. The rows go with the account.
+# (No semicolons inside the comments: the statements are split on them.)
+SCHEMA_EVENTS = """
+CREATE TABLE IF NOT EXISTS events (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind    TEXT NOT NULL,              -- one of EVENTS
+    what    TEXT NOT NULL DEFAULT '',   -- for "store": the store's host name, such as "cos.com"
+    at      REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_user ON events (user_id, kind, at);
 """
 
 
@@ -391,6 +407,9 @@ def _migrate() -> None:
         if version < 11:                               # once, as the settings it reads are never written again
             _plan_edited_from_before(con)
         for statement in SCHEMA_OWNERS_TO_BE.split(";"):   # new in version 12, safe to repeat
+            if statement.strip():
+                con.execute(statement)
+        for statement in SCHEMA_EVENTS.split(";"):         # new in version 13, safe to repeat
             if statement.strip():
                 con.execute(statement)
         con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -695,6 +714,7 @@ def export_user() -> dict:
         videos = con.execute("SELECT at FROM video_requests WHERE user_id = ? ORDER BY at", (user_id,)).fetchall()
         pro = con.execute("SELECT added_at FROM pro WHERE user_id = ?", (user_id,)).fetchone()
         chats = con.execute("SELECT at FROM chat_requests WHERE user_id = ? ORDER BY at", (user_id,)).fetchall()
+        did = con.execute("SELECT kind, what, at FROM events WHERE user_id = ? ORDER BY at", (user_id,)).fetchall()
     account = dict(user) if user else {}
     if owner:       # only on the copy of someone who runs Stilsmith (owner.py)
         account["owner_since"] = owner["added_at"]
@@ -714,7 +734,51 @@ def export_user() -> dict:
                                    for r in videos],
         "style_chat_asked_at": [datetime.fromtimestamp(r["at"]).astimezone().isoformat(timespec="seconds")
                                 for r in chats],
+        "what_you_opened": [{"what": r["kind"], **({"store": r["what"]} if r["what"] else {}),
+                             "at": datetime.fromtimestamp(r["at"]).astimezone().isoformat(timespec="seconds")}
+                            for r in did],
     }
+
+
+# ── what an account did, for the owner's count of a trial (trial.py) ──────────
+
+EVENTS = ("outfits", "list", "buy", "picture", "store")
+SITTING = 30 * 60       # seconds: a page opened again within this long is the same sitting, counted once
+
+
+def note_event(kind: str, what: str = "", once_in: float = 0) -> None:
+    """Count that the current user did this (one of EVENTS). `once_in`: not again within so many seconds (a page
+    that is opened over and over in one sitting). A visitor without an account is not counted: nothing is written
+    for him (set_read_only)."""
+    if kind not in EVENTS:
+        raise ValueError(f"not an event: {kind!r}")
+    if is_read_only():
+        return
+    user_id, now = uid(), time.time()
+    with exclusive() as con:
+        if once_in and con.execute("SELECT 1 FROM events WHERE user_id = ? AND kind = ? AND at > ? LIMIT 1",
+                                   (user_id, kind, now - once_in)).fetchone():
+            return
+        con.execute("INSERT INTO events (user_id, kind, what, at) VALUES (?, ?, ?, ?)", (user_id, kind, what, now))
+
+
+def trial_accounts() -> list[dict]:
+    """Every customer's account (not Stilsmith's own, internal_account) with what it did: whether it is an owner's,
+    whether it was opened (its plan is made at its first page), how many outfits it said yes to, and its events
+    oldest first as (kind, what, at)."""
+    with connect() as con:
+        users = con.execute(
+            "SELECT u.id, u.email, u.created_at, "
+            "EXISTS (SELECT 1 FROM owners o WHERE o.user_id = u.id) AS owner, "
+            "EXISTS (SELECT 1 FROM settings s WHERE s.user_id = u.id AND s.key = 'slots_initialised') AS opened, "
+            "(SELECT COUNT(*) FROM saved_outfits y WHERE y.user_id = u.id) AS yes "
+            "FROM users u WHERE u.password_hash != '' ORDER BY u.created_at, u.id").fetchall()
+        did = con.execute("SELECT user_id, kind, what, at FROM events ORDER BY at").fetchall()
+    accounts = {u["id"]: {**dict(u), "events": []} for u in users}
+    for row in did:
+        if row["user_id"] in accounts:
+            accounts[row["user_id"]]["events"].append((row["kind"], row["what"], row["at"]))
+    return list(accounts.values())
 
 
 # ── slowing down password guessing ────────────────────────────────────────────

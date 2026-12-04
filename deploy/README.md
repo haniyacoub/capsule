@@ -74,6 +74,11 @@ Both cost money and need your name on them, so they are yours to set up.
    - To make someone an owner before he has an account:
      `docker compose -f deploy/compose.yaml exec app python -m wardrobe owner add EMAIL`.
      The account he makes with the button is an owner from its first page.
+   - A trial with invited people: how far each of them got (opened it, looked
+     at outfits, said yes to one, opened a list to buy from, followed a link
+     to a store):
+     `docker compose -f deploy/compose.yaml exec app python -m wardrobe trial`.
+     Whether anyone bought is not known to the app: ask them.
 
    After the restart the app's first lines say `Cloudflare Access: on …`, and
    after the first visitor `the first token was checked and believed`. A line
