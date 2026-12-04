@@ -472,6 +472,22 @@ function noteOpened(e) {
 }
 document.addEventListener('click', noteOpened);
 document.addEventListener('auxclick', noteOpened);      // a middle click opens a tab too
+
+// A link to a store was followed: the app is told which store (its host name, nothing else), so that the owner of a
+// trial can count how many people get that far (trial.py, POST /went; said in the privacy policy). Every link that
+// leaves Stilsmith in a new tab is one, on a customer's pages. The browser follows the link whatever becomes of this.
+function noteWent(e) {
+  const link = e.target instanceof Element && e.target.closest('a[target="_blank"][href^="http"]');
+  if (!customerPage || !link || link.hasAttribute('data-start-again') || (e.type === 'auxclick' && e.button !== 1)) return;
+  let host = '';
+  try { host = new URL(link.href).hostname; } catch { return; }
+  if (!host || host === location.hostname) return;
+  let headers = {};
+  try { headers = JSON.parse(document.body.getAttribute('hx-headers') || '{}'); } catch { /* no form token: sent without */ }
+  fetch('/went', { method: 'POST', headers, body: new URLSearchParams({ host }), keepalive: true }).catch(() => {});
+}
+document.addEventListener('click', noteWent, true);         // before noteOpened moves "Open the next" on to its next page
+document.addEventListener('auxclick', noteWent, true);
 document.addEventListener('keydown', (e) => {           // "Start again" is a button: Space presses it, as Enter does
   const again = e.key === ' ' && e.target instanceof Element && e.target.closest('a[data-start-again]');
   if (!again || e.altKey || e.ctrlKey || e.metaKey) return;

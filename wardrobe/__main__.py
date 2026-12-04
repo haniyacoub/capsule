@@ -21,6 +21,7 @@
     python -m wardrobe owner [add EMAIL | remove EMAIL]    who sees the owner's pages, such as /stores (owner.py)
     python -m wardrobe account [add EMAIL]    behind Cloudflare Access: an account made for someone, who never signs up
     python -m wardrobe pro [add EMAIL | remove EMAIL]      Pro accounts: more AI videos a day (videos.py)
+    python -m wardrobe trial                  a trial with invited people: how far each account got (trial.py)
 """
 from __future__ import annotations
 
@@ -800,6 +801,8 @@ def main(argv: list[str] | None = None) -> None:
     owner_commands(sub)
     from .videos import add_commands as pro_commands   # pro: the accounts that may ask for more videos a day
     pro_commands(sub)
+    from .trial import add_commands as trial_commands  # trial: how far each invited account got
+    trial_commands(sub)
 
     args = parser.parse_args(argv)
     args.func(args)

@@ -733,7 +733,7 @@ class OwnersNamedAhead(BehindAccess):
             self.assertEqual({row[1] for row in after - before}, {"owners_to_be", "sqlite_autoindex_owners_to_be_1"})
             self.assertEqual(before - after, set())
             self.assertEqual(con.execute("SELECT * FROM users").fetchall(), users)
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 12)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], db.SCHEMA_VERSION)
         self.assertTrue(db.expect_owner("olga@example.com"))
 
 

@@ -680,6 +680,14 @@ python -m wardrobe stores end musterhaus    # a programme ended: all its product
   Cloudflare Access an owner can be named before he has an account, and
   `python -m wardrobe account add EMAIL` makes someone's account for him, so
   that he never signs up (PRODUCTION.md, "Behind Cloudflare Access").
+- **A trial with invited people** (`wardrobe/trial.py`): the app counts, per
+  account, that it opened its outfits, its shopping list or "Buy this outfit"
+  (once per half hour), asked for an AI picture, and followed a link to a
+  store (the store's host name, not the product). `python -m wardrobe trial`
+  prints each account's line and how many of the invited got how far, owners
+  left out. The privacy policy says what is counted; it is in each person's
+  copy of his data and goes with his account. Whether anyone bought is not
+  known to the app.
 
 ## Checks
 

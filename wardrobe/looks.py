@@ -699,6 +699,7 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT) -> Look 
         allowance = limits["per_customer_per_day"]
         said = USED_UP[used_up].format(pictures="picture" if allowance == 1 else f"{allowance} pictures")
         return refused(said + hint, "limit")
+    db.note_event("picture")        # for the owner's count of a trial (trial.py)
     lost = row is not None and row["status"] == "ready" and look is None    # its file was deleted by hand
     if db.start_look(key, chosen.tag, now - STALE_SECONDS, now - QUEUE_SECONDS, again=again or lost, owner=owner,
                      made_from=anchor):

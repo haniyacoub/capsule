@@ -29,7 +29,7 @@ from markupsafe import Markup
 from werkzeug.exceptions import HTTPException, NotFound
 
 from . import (auth, capsule, catalog, colours, composition, db, export, guests, imagegen, looks, mock, mockimg,
-               outfits, owner, person, programmes, selection, shared, style, stylechat, tryon, yes)
+               outfits, owner, person, programmes, selection, shared, style, stylechat, trial, tryon, yes)
 from . import figure
 from . import videos
 from . import profile as profile_mod
@@ -1280,6 +1280,7 @@ def create_app() -> Flask:
     def outfits_page():
         if guests.is_guest():
             return guest_outfits()
+        db.note_event("outfits", once_in=db.SITTING)       # for the owner's count of a trial (trial.py)
         w = selection.build()
         occasion = request.args.get("occasion") or usual_occasion()
         if occasion not in outfits.OCCASIONS and occasion != "saved":
@@ -1418,6 +1419,7 @@ def create_app() -> Flask:
         outfit = outfits.find_by_sig(w, request.args.get("at", ""))
         if outfit is None:
             abort(404)
+        db.note_event("buy", once_in=db.SITTING)           # for the owner's count of a trial (trial.py)
         return page("buy.html", w=w, tab="outfits", outfit=outfit, sl=export.build(w, only=outfit.slots),
                     adds=yes.adds(w, outfit),       # whether it is in his wardrobe yet, and what it would add
                     said=change_said(w, outfit, "buy"), **your_sizes())
@@ -1986,10 +1988,20 @@ def create_app() -> Flask:
 
     @app.get("/list")
     def list_page():
+        db.note_event("list", once_in=db.SITTING)          # for the owner's count of a trial (trial.py)
         w = selection.build()
         # The list is of his wardrobe (w.mine): the pieces of the outfits he said yes to.
         return page("list.html", w=w, tab="list", sl=export.build(w.mine), said=change_said(w, None, "list"),
                     **your_sizes())
+
+    @app.post("/went")
+    def went():
+        """A link to a store was followed: the page says so, with the store's host name (app.js), for the owner's
+        count of a trial (trial.py). Anything that is not a host name is not kept. Nothing is shown for it."""
+        name = trial.host(request.form.get("host", ""))
+        if name:
+            db.note_event("store", name)
+        return Response(status=204)
 
     @app.get("/list.md")
     def list_markdown():

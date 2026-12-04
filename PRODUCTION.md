@@ -339,6 +339,11 @@ it, and lets through only the addresses on your list. With `ACCESS_TEAM` and
   first page. An account made with the form never takes such a note up.
 - **Deleting such an account** asks for no password: Cloudflare's check of its
   address on that request stands in for it.
+- **A trial with invited people:** `python -m wardrobe trial` prints how far
+  each account got (opened, looked at outfits, said yes to one, opened a list
+  to buy from, followed a link to a store) and the totals, owners left out.
+  What is counted is in the privacy policy. It works with or without
+  Cloudflare Access.
 - **The day Cloudflare Access is taken away** (the site opens to everyone),
   those accounts have no way in until their owners choose a password: set
   `SMTP_URL` first, and "Forgot your password?" sends each of them a link. The
