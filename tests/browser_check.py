@@ -1058,7 +1058,7 @@ def run(base: str) -> None:
                 view.locator("label:has(input[name=budget_choice][value='600'])").tap()
                 with view.expect_navigation(wait_until="networkidle"):
                     view.locator(".budget-form button").tap()
-                assert view.locator(".top-budget").inner_text().replace("\xa0", " ") == "Budget 600 €", view.locator(".top-budget").inner_text()
+                assert " ".join(view.locator(".top-budget").inner_text().split()) == "Budget 600 €", view.locator(".top-budget").inner_text()
                 before = len(asked)
                 with view.expect_navigation(wait_until="networkidle"):
                     view.locator(".yes:visible").first.tap()
@@ -3716,21 +3716,21 @@ def run(base: str) -> None:
                 other.wait_for_load_state("networkidle")
 
                 other.goto(base + "/profile", wait_until="networkidle")
-                budget = other.input_value("#budget")
-                open_tab(other, "budget")
-                other.fill("#budget", str(int(budget) + 111))
+                weight = other.input_value("input[name=weight_kg]")
+                open_tab(other, "sizes")
+                other.fill("input[name=weight_kg]", str(int(weight) + 11))
                 other.evaluate("() => { window.stayed = true; }")
                 choose_photo()
                 with other.expect_event("dialog"):
                     other.click("[data-photo-form] button")
-                assert said == [question], f"with the budget changed, 'Use this photo' asked {said}"
+                assert said == [question], f"with the weight changed, 'Use this photo' asked {said}"
                 assert other.evaluate("() => window.stayed === true") and other.locator(".me img").count() == 0, \
                     "told no, the photo was sent all the same"
-                assert other.input_value("#budget") == str(int(budget) + 111), "told no, the changed budget is gone"
+                assert other.input_value("input[name=weight_kg]") == str(int(weight) + 11), "told no, the changed weight is gone"
 
-                # A colour swatch tapped is a change too (the budget back as it was), and so is a choice of the model's.
-                open_tab(other, "budget")
-                other.fill("#budget", budget)
+                # A colour swatch tapped is a change too (the weight back as it was), and so is a choice of the model's.
+                open_tab(other, "sizes")
+                other.fill("input[name=weight_kg]", weight)
                 pick_colours(other, profile_mod.EXAMPLE["liked"], ["mustard"])
                 choose_photo()
                 with other.expect_event("dialog"):
@@ -3757,7 +3757,7 @@ def run(base: str) -> None:
                 assert len(said) == 4 and other.locator(".me img").count() == 1, "told yes, the photo was not saved"
                 assert other.locator('.pick input[name="build"]:checked').get_attribute("value") == build, \
                     "the change left unsaved was saved after all"
-                assert other.input_value("#budget") == budget and other.input_value("input[name=refused]") == "", \
+                assert other.input_value("input[name=weight_kg]") == weight and other.input_value("input[name=refused]") == "", \
                     "the changes left unsaved were saved after all"
                 other.click("button:has-text('Delete my photo')")
                 other.wait_for_load_state("networkidle")
@@ -4285,10 +4285,12 @@ def run(base: str) -> None:
                 assert not phone.locator("#example-note").count() and not example_notes(phone), \
                     f"a new account's Profile still speaks of example values: {example_notes(phone)}"
                 notes = [note.text_content().strip() for note in phone.locator("main .not-given").all()]
-                assert [note.split(".")[0] for note in notes] == ["You have not given your sizes yet", "You have not chosen colours yet",
-                                                                  "You have not set a budget yet"], f"what he has not given: {notes}"
+                assert [note.split(".")[0] for note in notes] == ["You have not given your sizes yet", "You have not chosen colours yet"], f"what he has not given: {notes}"
                 pick_colours(phone, ("black", "grey", "white"))
-                open_tab(phone, "budget")
+                phone.click("button:has-text('Save')")
+                phone.wait_for_url(base + "/outfits")
+                phone.goto(base + "/budget", wait_until="networkidle")
+                assert "You have not set one yet" in phone.locator("#budget-says").inner_text(), "the budget he has not given"
                 phone.locator("label:has(input[name=budget_choice][value=other])").click()     # opens its field
                 phone.fill("#budget", "1500")
                 phone.click("button:has-text('Save')")
@@ -4636,9 +4638,11 @@ def run(base: str) -> None:
                     view.goto(base + "/profile", wait_until="networkidle")
                     assert not view.locator("main .not-given").count(), \
                         f"{where}: he answered the welcome, and Profile says he has not: {view.locator('main .not-given').all_inner_texts()}"
-                    given = [view.input_value("select[name=top_size]"), view.input_value("input[name=shoe]"), view.input_value("#budget"),
+                    given = [view.input_value("select[name=top_size]"), view.input_value("input[name=shoe]")]
+                    view.goto(base + "/budget", wait_until="networkidle")
+                    given += [view.input_value("#budget"),
                              view.locator("input[name=budget_choice]:checked").get_attribute("value")]
-                    assert given == ["L", "44", "700", "other"], f"{where}: the welcome's answers on Profile: {given}"
+                    assert given == ["L", "44", "700", "other"], f"{where}: the welcome's answers on Profile and the budget's page: {given}"
                     # His plan is sized for his budget (config/budget.toml): on its cheapest options it fits, so at the
                     # level he starts on no outfit could take him over it. He picks "Expensive" (three quarters of the
                     # way up each piece's prices), where one can: what an outfit says of going over is checked below.
