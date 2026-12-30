@@ -38,6 +38,7 @@ EXAMPLE = {
 
 # The four sizes a customer orders in. Until he says they are his, they may still be the example's.
 SIZES = ("top_size", "waist", "length", "shoe")
+SIZE_NAMES = {"top_size": "tops", "waist": "trouser waist", "length": "trouser length", "shoe": "shoes"}
 
 
 def load() -> dict:
