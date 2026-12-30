@@ -31,6 +31,7 @@
       <label class="field"><span>Trousers: length <small>(inches)</small></span>
         <input type="number" name="length" min="28" max="38" inputmode="numeric" placeholder="e.g. 32" value="{{ typed.length if given else (profile.length if sizes_given else '') }}"></label>
     </div>
+    <p class="muted small">Your trouser size is on the label inside your jeans: W32 L34 means waist 32, length 34.</p>
     {% elif step == 2 %}
     {# The budget first: on a phone it would otherwise be below all the colours, reached only by scrolling past them.
        The five choices of Profile's Budget tab (_macros.html, budget_pick): the counts are for what his profile says

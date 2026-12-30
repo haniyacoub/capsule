@@ -2484,7 +2484,8 @@ def create_app() -> Flask:
         if step == 1:
             given = {key: form.get(key, "").strip() for key in profile_mod.SIZES}
             if any(given.values()) and not all(given.values()):
-                flash("Give all four sizes, or skip this step.")
+                missing = [profile_mod.SIZE_NAMES[key] for key in profile_mod.SIZES if not given[key]]
+                flash(f"Still missing: {', '.join(missing)}. Not sure? Skip this step and give your sizes later.")
                 return render_template("welcome.html", step=step, steps=WELCOME, profile=current, plain=True,
                                        agrees=agrees, sizes_given=False, answered=profile_mod.answered(current),
                                        given=given), 400
