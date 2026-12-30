@@ -25,7 +25,7 @@ def parse_listing(html: str, base: str) -> list[dict]:
             continue
         images = (p.get("media") or {}).get("images") or []
         still = next((i for i in images if "StillLife" in str(i.get("assetType"))), None)
-        hero = next((i for i in images if i.get("isHero")), images[0] if images else {})
+        hero: dict = next((i for i in images if i.get("isHero")), images[0] if images else {})
         price, before = float(pricing["priceAsNumber"]), pricing.get("priceBeforeDiscountAsNumber")
         sizes = p.get("sizeVariants") or []
         items.append({

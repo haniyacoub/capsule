@@ -84,6 +84,7 @@ _INDEX = sorted(
      for alias in (c.key.replace("-", " "), c.label.lower(), *c.aliases)},
     key=lambda pair: (-len(pair[0]), pair[0]),
 )
+_ALIASES = {alias for alias, _ in _INDEX}
 # German compounds the alias list doesn't spell out ("moosgrün", "taubenblau").
 _STEMS = [("grün", "green"), ("blau", "blue"), ("grau", "grey"), ("braun", "brown"),
           ("weiß", "white"), ("weiss", "white"), ("schwarz", "black"), ("beige", "beige")]
@@ -93,10 +94,30 @@ def get(key: str | None) -> Colour:
     return COLOURS.get(key or "", UNKNOWN)
 
 
+# Where a store's colour name goes on to the next colour of a product in several: "White / Black", "Schwarz/Graubraun",
+# and Foot Locker's "Slate Grey-Nb 103 White-Grey" (a hyphen with no spaces, between words in capitals). Not
+# "navy-blau" (small letters), nor Weekday's "Marina Blue - Dunkelblau", which names one colour twice.
+_NEXT_COLOUR = re.compile(r"\s*/\s*|(?<=[a-zäöüß0-9])-(?=[A-ZÄÖÜ])")
+
+
 def find(text: str | None) -> str | None:
-    """Colour key mentioned in free text (English or German), or None."""
+    """Colour key mentioned in free text (English or German), or None. Of a product in several colours it is the
+    first one named, which is the main one: a "Slate Grey-Nb 103 White-Grey" shoe is grey, not white."""
     if not text:
         return None
+    if _find(text) is None:
+        return None
+    parts = _NEXT_COLOUR.split(text)
+    if len(parts) > 1 and text.strip().lower().replace("-", " ") not in _ALIASES:       # "Off-White" is one name
+        for part in parts:
+            key = _find(part)
+            if key:
+                return key
+    return _find(text)
+
+
+def _find(text: str) -> str | None:
+    """The colour named in these words, the longest name first ("dark brown" before "brown"), or None."""
     t = text.lower().replace("-", " ").replace("é", "e")
     for alias, key in _INDEX:
         if re.search(rf"(?<![a-zäöüß]){re.escape(alias)}(?![a-zäöüß])", t):

@@ -63,10 +63,8 @@ MODES = {"cheapest": "Cheapest", "cheap": "Cheap", "medium": "Medium", "expensiv
 # ("budget" is not a place on that line: it looks at the whole wardrobe.)
 POSITION = {"cheapest": 0.0, "cheap": 0.25, "medium": 0.5, "expensive": 0.75, "top": 1.0}
 HINTS = {
-    "budget": "The most quality your budget buys for all the pieces your outfits are made from, taken together: "
-              "every piece starts on its cheapest option, and what is left pays for upgrades, first where a euro "
-              "improves most the pieces you would wear most. Where your budget does not reach your minimum quality "
-              "for every piece, it stays within your budget: the pieces where the least is lost go under it",
+    "budget": "The best quality your budget can buy across all your pieces. The ones you would wear most are upgraded "
+              "first",
     "cheapest": "The lowest-priced option for each piece",
     "cheap": "A low-priced option: about a quarter of the way up each piece's price range",
     "medium": "The middle-priced option for each piece",

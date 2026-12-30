@@ -2,6 +2,7 @@
 import unittest
 
 from wardrobe import capsule, colours, composition, mock, programmes, scoring, sizes
+from wardrobe.collect import matching
 from wardrobe.paths import CONFIG_DIR
 from wardrobe.profile import EXAMPLE
 
@@ -228,6 +229,18 @@ class Colours(unittest.TestCase):
                           ("OFF-WHITE", "ecru"), ("Taupegrau", "taupe"), ("Bitter Chocolate", "dark-brown"),
                           ("Midnight", "navy"), ("Hellgrau meliert", "light-grey")]:
             self.assertEqual(colours.find(text), key, text)
+
+    def test_a_product_in_several_colours_has_the_first_one_named(self):
+        for text, key in {"Slate Grey-Nb 103 White-Grey": "grey", "Pink Chalk-Nb 103 White-White": "pink",
+                          "White / Black / Racer Blue": "white", "Dunkelbeige/Schwarz": "beige",
+                          "Summit White-Metallic Silver-Black": "white", "Volt-Black": "black",
+                          # one colour, however it is written
+                          "Off-White": "ecru", "navy-blau": "blue", "Marina Blue - Dunkelblau": "navy",
+                          "Weiß": "white"}.items():
+            self.assertEqual(colours.find(text), key, text)
+        shoe = {"category": "sneakers", "colour": "white", "keywords": ""}
+        self.assertEqual(matching.colour_level(shoe, "Slate Grey-Nb 103 White-Grey", None), 0, "no white sneaker")
+        self.assertEqual(matching.colour_level(shoe, "Summit White-University Red", None), 2)
 
     def test_no_false_positive_inside_words(self):
         self.assertIsNone(colours.find("tailored trousers"))      # contains "red"

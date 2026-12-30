@@ -1643,7 +1643,9 @@ class TheWelcome(ProductionCase):
         ada = self.member("ada@example.com")
         half = self.post(ada, "/welcome", top_size="M", waist="", length="", shoe="")
         self.assertEqual(half.status_code, 400)
-        self.assertIn("Give all four sizes, or skip this step.", read(half.data.decode()))
+        self.assertIn("Still missing: trouser waist, trouser length, shoes. Not sure? Skip this step and give your "
+                      "sizes later.", read(half.data.decode()), "it says which ones")
+        self.assertIn("Your trouser size is on the label inside your jeans", read(half.data.decode()))
         self.assertIn("<option selected>M</option>", half.data.decode(), "what he chose is still there")
         self.post(ada, "/welcome", top_size="M", waist="32", length="32", shoe="43")
         with db.as_user(self.user_id("ada@example.com")):
