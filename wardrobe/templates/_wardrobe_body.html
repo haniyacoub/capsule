@@ -27,9 +27,9 @@
     <a class="slot-main" href="{{ url_for('slot_page', slot_id=s.slot.id) }}"{% if focus == s.slot.id %} autofocus{% endif %}>
       {% if c and s.state != 'owned' %}
         {# No alt: the product's name is in the card's words, and the link's name starts with the piece. #}
-        {{ pic(c.data.image_url, c.colour_hex) }}
+        {{ pic(c.data.image_url, c.colour_hex, kind=s.slot.category) }}
       {% else %}
-        {{ pic('', s.colour.hex) }}
+        {{ pic('', s.colour.hex, kind=s.slot.category) }}
       {% endif %}
       <span class="slot-text">
         <span class="line">
@@ -109,12 +109,15 @@
   {% if w.source == 'mock' %}
   <p>Store data: demo, {{ w.as_of }}.{% if not production %} Collect real data with <code>python -m wardrobe refresh</code>.{% endif %}</p>
   {% else %}
-  <p>Store data collected {{ w.as_of }}.{% if not production %} Update it with <code>python -m wardrobe refresh</code>.{% endif %}</p>
+  <p>{% if production %}Prices and stock as of {{ w.as_of }}.{% else %}Store data collected {{ w.as_of }}. Update it with <code>python -m wardrobe refresh</code>.{% endif %}</p>
+  {# How each store's collection went is for whoever runs it, on his own machine: a customer has no use for it. #}
+  {% if not production %}
   <ul>
     {% for key, st in w.stores.items() %}
     <li><b>{{ STORES.get(key, key) }}</b> — {{ st.gives if st.status == 'ok' else st.message }}</li>
     {% endfor %}
   </ul>
+  {% endif %}
   {% endif %}
 </div>
 {% endif %}

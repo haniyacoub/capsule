@@ -39,11 +39,13 @@
 <a class="chip-link{% if on %} on{% endif %}" href="{{ url_for('outfits_page', occasion='saved') }}"{% if on %} aria-current="page"{% endif %}{% if swap %} hx-swap-oob="outerHTML:.chips a[href$='occasion=saved']"{% endif %}>My outfits{% if n %} {{ n }}{% endif %}</a>
 {%- endmacro %}
 
-{# A picture with the colour swatch underneath it. If there is no image, or it
-   fails to load (app.js adds .noimg), the swatch and its caption show instead. #}
-{% macro pic(image_url, hex, alt='', caption='') -%}
-<span class="pic{% if not image_url %} noimg{% endif %}" style="--sw:{{ hex }};--on:{{ ink_on(hex) }}">
-{%- if image_url %}<img src="{{ image_url }}" alt="{{ alt }}" loading="lazy" decoding="async" referrerpolicy="no-referrer">{% endif -%}
+{# A store's photo, in the size the box needs (photos.py). If there is no photo, or it does not load (app.js adds
+   .noimg), the garment `kind` is drawn in its colour instead (mockimg.py): an empty box of one colour, white on
+   white for a shirt, looked like something broken. The browser fetches the drawing only then. Without a kind the
+   colour alone shows. #}
+{% macro pic(image_url, hex, alt='', caption='', kind='') -%}
+<span class="pic{% if not image_url %} noimg{% endif %}{% if kind in GARMENTS %} drawn{% endif %}" style="--sw:{{ hex }};--on:{{ ink_on(hex) }}{% if kind in GARMENTS %};--drawing:url('{{ url_for('mock_image', kind=kind, c=hex, ground=0) }}'){% endif %}">
+{%- if image_url %}<img src="{{ image_url|photo }}" alt="{{ alt }}" loading="lazy" decoding="async" referrerpolicy="no-referrer">{% endif -%}
 <span class="fb">{{ caption }}</span></span>
 {%- endmacro %}
 

@@ -42,7 +42,7 @@
   <ul class="buys">
     {% for line in sl.sold_out %}
     <li class="buy">
-      {{ pic(line.image_url, line.hex) }}
+      {{ pic(line.image_url, line.hex, kind=line.view.slot.category if line.view else '') }}
       <div class="buy-main">
         <p class="buy-top"><span class="buy-slot">{% if line.slot_id %}<a href="{{ url_for('slot_page', slot_id=line.slot_id, **way) }}">{{ line.slot }}</a>{% else %}{{ line.slot }}{% endif %}{% if line.qty > 1 %} <span class="qty">×{{ line.qty }}</span>{% endif %}</span>
           <span class="buy-total"><s>{{ line.total|eur }}</s><span class="sr"> (not counted in the total)</span></span></p>
@@ -67,7 +67,7 @@
   <ul class="buys">
     {% for line in g.lines %}
     <li class="buy">
-      {{ pic(line.image_url, line.hex) }}
+      {{ pic(line.image_url, line.hex, kind=line.view.slot.category if line.view else '') }}
       <div class="buy-main">
         <p class="buy-top"><span class="buy-slot">{% if line.slot_id %}<a href="{{ url_for('slot_page', slot_id=line.slot_id, **way) }}">{{ line.slot }}</a>{% else %}{{ line.slot }}{% endif %}{% if line.qty > 1 %} <span class="qty">×{{ line.qty }}</span>{% endif %}</span>
           <span class="buy-total">{{ line.total|eur }}</span></p>

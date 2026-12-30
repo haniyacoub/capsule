@@ -29,7 +29,7 @@ from markupsafe import Markup
 from werkzeug.exceptions import HTTPException, NotFound
 
 from . import (auth, capsule, catalog, colours, composition, db, export, guests, imagegen, looks, mock, mockimg,
-               outfits, owner, person, programmes, selection, shared, style, stylechat, trial, tryon, yes)
+               outfits, owner, person, photos, programmes, selection, shared, style, stylechat, trial, tryon, yes)
 from . import figure
 from . import videos
 from . import profile as profile_mod
@@ -436,6 +436,7 @@ def create_app() -> Flask:
     app.jinja_env.lstrip_blocks = True
     app.jinja_env.filters["eur"] = eur
     app.jinja_env.filters["weblink"] = weblink
+    app.jinja_env.filters["photo"] = photos.sized     # a store's photo in the size the page shows
     app.jinja_env.filters["as_picked"] = english.as_picked     # 'Dark brown derby shoes' filled by a loafer -> 'Dark brown loafers'
     app.jinja_env.globals["outfit_title"] = yes.title     # "Office, smart casual", over an outfit
     app.jinja_env.filters["outfit_name"] = yes.name       # an outfit's pieces -> 'outfit with the navy blazer and grey trousers'

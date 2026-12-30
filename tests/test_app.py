@@ -64,11 +64,11 @@ class Pages(AppCase):
         self.assertEqual(w.n_unfilled, 0)
         self.assertIn(b"Demo data", self.client.get("/").data)
 
-    def test_missing_images_fall_back_to_a_swatch(self):
+    def test_missing_images_fall_back_to_the_garments_drawing(self):
         having.the_old_start()          # a plan with chinos (the 300 € plan a new account starts with has none)
         chinos = self.first("chinos")
         html = self.client.get(f"/slot/{chinos.slot['id']}").data.decode()
-        self.assertIn('class="pic noimg"', html)          # Weekday chinos have no image in the demo data
+        self.assertIn('class="pic noimg drawn"', html)        # Weekday chinos have no image in the demo data
         self.assertEqual(self.client.get("/mock/img/tee.svg?c=1f2a44").status_code, 200)
         self.assertEqual(self.client.get("/mock/img/does-not-exist.jpg").status_code, 404)
 

@@ -38,7 +38,7 @@
 {% macro answered_thumbs(answer) -%}
 {% if answer.thumbs %}
   <p class="answered-pieces"><span class="sr">Its pieces: {{ answer.thumbs|map(attribute='name')|join(', ') }}.</span>
-    {%- for t in answer.thumbs %}{{ pic(t.image_url, t.hex) }}{% endfor %}</p>
+    {%- for t in answer.thumbs %}{{ pic(t.image_url, t.hex, kind=t.category) }}{% endfor %}</p>
 {% endif %}
 {%- endmacro %}
 {% if answer and answer.kind == 'yes' %}
@@ -159,7 +159,7 @@
         <div class="collage c{{ o.pieces|length }}">
           {% for p in o.pieces %}
           {% call piece(o, p, 'tile', (p.shown_name or p.slot_name) ~ (' — you own this' if p.owned else ' — no longer offered' if p.gone else ': ' ~ p.name)) %}
-            {{ pic('' if p.owned else p.image_url, p.hex, p.name, (p.shown_name or p.slot_name)) }}
+            {{ pic('' if p.owned else p.image_url, p.hex, p.name, (p.shown_name or p.slot_name), kind=p.category) }}
             {# The store's name is left off a tile too narrow for it (a phone's: app.css, .cap-store), rather than cut
                to "WEEKDA…"; the price stays, and the list of pieces under the picture names the store. #}
             <span class="cap">{% if p.owned %}Owned{% elif p.gone %}No longer offered · {{ p.price|eur }}{% else %}<span class="cap-store">{{ STORES.get(p.store, p.store) }} · </span>{{ p.price|eur }}{% if p.changed %} · changed{% endif %}{% endif %}</span>
@@ -249,7 +249,7 @@
           {% for p in o.pieces %}
           <li>
             {% call piece(o, p, 'piece-row', (p.shown_name or p.slot_name)) %}
-              {{ pic('' if p.owned else p.image_url, p.hex) }}
+              {{ pic('' if p.owned else p.image_url, p.hex, kind=p.category) }}
               {# The piece, then its store and the product's name in one language: English where every word is
                  known (english.py), else the store's own. The store's own name is on the piece's card (the pop-up). #}
               {% set theirs = p.store_name or (p.name if p.name != p.slot_name else '') %}

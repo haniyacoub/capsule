@@ -103,7 +103,7 @@
   {% set d = c.data %}
   {% set is_chosen = s.chosen and s.chosen.id == c.id and s.state != 'owned' %}
   <li class="cand{% if is_chosen %} chosen{% endif %}{% if not c.available %} out{% endif %}" id="cand-{{ c.id }}">
-    {{ pic(d.image_url, c.colour_hex, d.name, d.colour) }}
+    {{ pic(d.image_url, c.colour_hex, d.name, d.colour, kind=s.slot.category) }}
     <div class="cand-body">
       {# What every card says, in the same order (_macros.html): the store and the quality beside the price, then the
          store's name for the product in English where every word is known (english.py), with the original and its

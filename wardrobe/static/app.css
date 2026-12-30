@@ -280,6 +280,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: v
 .pic .fb { display: none; }
 .pic.noimg { background: var(--sw); }
 .pic.noimg img { display: none; }
+/* The garment drawn in its colour (mockimg.py) in the photo's place. */
+.pic.drawn.noimg, .tile .pic.drawn.noimg { background: var(--photo) var(--drawing) center / contain no-repeat; }
+.pic.drawn.noimg .fb { color: #1b1b1a; }
 .pic.noimg .fb {
   position: absolute; inset: 0; display: flex; align-items: flex-start; padding: 8px;
   font-size: var(--t-s); line-height: var(--lh-s); color: var(--on);
@@ -600,6 +603,9 @@ main:has(> .flash ~ .flash, > .flash ~ .above-looks > .demo) .looks { --told: ca
 .collage.c2 { grid-template-columns: 1fr; }
 .collage.c3 .tile:first-child { grid-column: span 2; }   /* three pieces: the top across, trousers and shoes below */
 .collage.c5 .tile:first-child { grid-row: span 2; }      /* five: the coat gets a tall tile */
+/* The band across the top ("See it worn", and what is being drawn) has a strip of the box to itself, so it lies over
+   no piece: it hid the collar of every shirt. */
+.stage:has(.look-bar.band) .collage { padding-top: 60px; }
 .stage:has(.look-pic) .collage { visibility: hidden; }   /* under the AI picture: it keeps its room, so nothing moves */
 .tile { position: relative; display: block; min-height: 0; padding: 0; border: 0; background: var(--photo); cursor: pointer; text-decoration: none; }
 /* Focus on a tile: a dark ring with a white one inside it, drawn over the photo (the collage clips
