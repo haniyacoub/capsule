@@ -1,21 +1,18 @@
-{% from "_macros.html" import icon, once, pic, row_cautions, row_product %}
-{% if w.note %}<p class="demo" role="status">{{ w.note }}</p>{% endif %}
+{% from "_macros.html" import icon, once, order_words, pic, row_cautions, row_product %}
+{% if w.note and w.slots %}<details class="sent"><summary>About your budget and the quality</summary><p class="muted small">{{ w.note }}</p></details>{% endif %}
 {% if not w.slots %}
 {# Before any yes: said plainly, with the way to the outfits. #}
 <div class="empty first-yes">
-  <p>Your wardrobe is empty. It holds the pieces of the outfits you say yes to.</p>
+  <p>Your wardrobe is empty. It holds the outfits you add, and the pieces to buy for them.</p>
   <p><a class="btn" href="{{ url_for('outfits_page') }}">See the outfits</a></p>
-  <p class="small">The plan your outfits are made from: <a href="{{ url_for('slots_page') }}">Edit the plan</a></p>
 </div>
 {% endif %}
-{# What is true of a whole store's products, said once here instead of on every row (selection.said_once): that
-   its sizes were not checked, and for how many of its products the fabric is an estimate. Each piece's own page
-   says it in full. #}
-{{ once(w.said_once, named=true) }}
-{% for section, items in w.sections %}
-<h2 class="sec">{{ section }}</h2>
+{# His pieces store by store, as he buys them (export.baskets): each store with what its basket comes to, and apart
+   from the stores what is sold out in his size, what nothing was found for and what he owns. #}
+{% for b in baskets(w) %}
+<h2 class="sec basket"><span>{{ b.label }} <small>{{ b.pieces }} {{ 'piece' if b.pieces == 1 else 'pieces' }}{{ ', not counted' if b.kind == 'sold' }}</small></span>{% if b.kind == 'store' %} <b>{{ b.subtotal|eur }}</b>{% endif %}</h2>
 <div class="grid">
-  {% for s in items %}
+  {% for s in b.views %}
   {% set c = s.chosen %}
   {# The card is one link, named by all it holds: the piece, its price, the product, the size and its note ('Not in
      Stilsmith's product list in black yet'), then where it leads, said only to a screen reader ("See all options").
@@ -82,6 +79,10 @@
       </form>
       {% endif %}
     </div>
+    {# To its page at the store, in one tap, with the size to order: what the shopping list's button says. #}
+    {% set line = b.lines.get(s.slot.id) %}
+    {% set link = line.url|weblink if line else '#' %}
+    {% if link != '#' %}<a class="btn buy-go" href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ order_words(line, b.label, example_sizes) }}&nbsp;{{ icon('ext') }}<span class="sr"> (opens in a new tab)</span></a>{% endif %}
     {% if s.n_spare and c %}
     {# The plan has this piece more than once (two white tees). An outfit wears one, and a yes adds that one. The
        other is a spare he may add himself: counted in his total and his shopping list only then, and said as a
@@ -106,6 +107,12 @@
 {% endfor %}
 {% if w.slots %}
 <div class="foot">
+  {# What is true of a whole store's products, said once here instead of on every row (selection.said_once): that
+     its sizes were not checked, and for how many of its products the fabric is an estimate. A button above says
+     "(check)" where a size was not checked, and each piece's own page says all of it in full. #}
+  {{ once(w.said_once, named=true) }}
+  {% set partners = partner_stores() %}
+  <p>Prices include VAT. Each store adds its own delivery costs at checkout.{% if partners %} Links to {{ partners[:-1]|join(', ') }}{{ ' and ' if partners|length > 1 }}{{ partners[-1] }} are partner links: if you buy there, {{ site_name }} may earn a commission. You pay the same.{% endif %}</p>
   {% if w.source == 'mock' %}
   <p>Store data: demo, {{ w.as_of }}.{% if not production %} Collect real data with <code>python -m wardrobe refresh</code>.{% endif %}</p>
   {% else %}

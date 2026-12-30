@@ -1481,6 +1481,7 @@ class Pictures(WithPictures, AppCase):
         top = next(p for p in outfit.pieces if p.layer == "top")       # details typed in after it was saved
         self.client.post(f"/slot/{top.view.slot['id']}/details",
                          data={"candidate": top.view.chosen.id, "composition": "100% Leinen"})
+        self.drawn.clear()                                             # (the yes drew it as it was then: on_yes)
         self.post("/outfits/look", key=outfit.key)
         self.assertEqual(len(self.drawn), 1)
         self.assertEqual(self.client.get("/outfits?occasion=saved").data.decode().count("look-pic"), 1)

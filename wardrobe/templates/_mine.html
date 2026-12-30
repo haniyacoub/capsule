@@ -1,0 +1,20 @@
+{# One outfit of his on My wardrobe: the AI picture of it, or its pieces while there is none, with what it is and what
+   it costs. While the picture is drawn the card asks for itself every few seconds (app.py, wardrobe_outfit). `o`: one
+   of app.saved_boards. #}
+{% from "_macros.html" import pic %}
+{% set look = o.look if looks_on else none %}
+<li class="mine-card" id="mine-{{ o.key }}"{% if look and look.status == 'working' %} hx-get="{{ url_for('wardrobe_outfit', key=o.key) }}" hx-trigger="every 4s" hx-swap="outerHTML"{% endif %}>
+  <a href="{{ url_for('outfits_page', occasion='saved') }}#outfit-{{ o.key }}">
+    <span class="mine-pic">
+      {% if look and look.file %}
+      <img src="{{ url_for('look_image', name=look.file) }}" alt="AI-generated picture of a model wearing this outfit" width="848" height="1264" loading="lazy" decoding="async">
+      <span class="ai-chip">AI picture</span>
+      {% else %}
+      <span class="collage c{{ o.pieces|length }}">{% for p in o.pieces %}<span class="tile">{{ pic('' if p.owned else p.image_url, p.hex, p.shown_name or p.slot_name, kind=p.category) }}</span>{% endfor %}</span>
+      {% if look and look.status == 'working' %}<span class="mine-wait" role="status"><span class="spin" aria-hidden="true"></span> Drawing it worn</span>
+      {% elif looks_on %}<span class="mine-wait">See it worn</span>{% endif %}
+      {% endif %}
+    </span>
+    <span class="mine-text"><span>{{ outfit_title(o.label, 'all') }}</span> <b>{{ o.cost|eur }}</b></span>
+  </a>
+</li>

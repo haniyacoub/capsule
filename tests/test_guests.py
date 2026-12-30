@@ -767,7 +767,7 @@ class TheHomePage(GuestCase):
     def test_a_customers_home_is_as_before(self):
         ada = self.member("ada@example.com")
         home = self.page("/", ada)
-        self.assertIn('<a href="/" class="on" aria-current="page">Wardrobe</a>', home, "his Wardrobe, as before")
+        self.assertIn('<a href="/" class="on" aria-current="page">My wardrobe</a>', home, "his Wardrobe, as before")
         for visitor in ('class="looks guest"', 'class="hint"', "menswear outfits from one small wardrobe"):
             self.assertNotIn(visitor, home)
 

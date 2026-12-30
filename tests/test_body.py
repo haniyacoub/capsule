@@ -192,10 +192,10 @@ class WhatIsSaid(WithPictures, Saving):
     def test_what_goes_to_the_image_service_is_said_beside_the_body(self):
         page = self.page()
         notes = [re.sub(r"<[^>]+>", "", note) for note in re.findall(r"<p[^>]*data-body-sent>(.*?)</p>", page, re.S)]
-        self.assertEqual(len(notes), 2, "once on the Body tab, once under the measurements on Sizes")
-        model, sizes = page.index('id="panel-body"'), page.index('id="panel-sizes"')
+        self.assertEqual(len(notes), 2, "once under the measurements on Sizes, once on My model")
+        model, sizes = page.index('id="panel-model"'), page.index('id="panel-sizes"')
         first, second = (page.index("data-body-sent"), page.rindex("data-body-sent"))
-        self.assertTrue(model < first < sizes < second)
+        self.assertTrue(sizes < first < model < second)
         for note in notes:                          # the service that draws here (config/looks.toml: Google)
             self.assertIn("Google with each picture", note)
             self.assertIn("never as numbers", note)

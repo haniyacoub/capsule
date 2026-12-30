@@ -498,18 +498,17 @@ class SlotsAndProfile(AppCase):
 
     def test_the_profile_says_what_each_field_is(self):
         page = self.client.get("/profile").data.decode()
-        self.assertEqual(re.findall(r"<h1[^>]*>([^<]*)</h1>", page), ["About you"], "one main heading")
+        self.assertEqual(re.findall(r"<h1[^>]*>([^<]*)</h1>", page), ["Profile"], "one main heading")
         self.assertIn("<h2>Your model</h2>", page)
         about = page[page.index('<form class="form" id="about-you"'):]
         about = about[:about.index("</form>")]
         labels = [html.unescape(re.sub(r"<[^>]+>", "", label)).strip()
                   for label in re.findall(r'<label class="field"><span>(.*?)</span>', about)]
-        # In the order of the tabs: You, (Body: the model's chips), Sizes, Colours, Budget.
-        self.assertEqual(labels, ["Things to build around (one per line, e.g. “white leather sneakers”)",
-                                  "Tops", "Shoes (EU)", "Trouser waist (inches)", "Trouser length (inches)", "Height (cm)",
+        # In the order of the sections: Sizes, Style (then Stores and My model, which have no such field).
+        self.assertEqual(labels, ["Tops", "Shoes (EU)", "Trouser waist (inches)", "Trouser length (inches)", "Height (cm)",
                                   "Weight (kg)", "Chest (cm, optional)", "Body waist (cm, optional)",
                                   "Colours you like (most important first, separated by commas)", "Colours to avoid",
-                                  "Your amount (EUR)"])          # (under "Other amount": the budget's choices)
+                                  "Things to build around (one per line, e.g. “white leather sneakers”)"])
         self.assertIn("We use these to warn you when a cut runs slim or large, or a size may not fit. Add your chest and "
                       "body waist to compare yourself with each store's size chart.", about)
         self.assertIn('<h2 class="sec" id="use-label">What do you dress for?</h2>', about)
@@ -577,7 +576,7 @@ class SlotsAndProfile(AppCase):
 
     def test_a_budget_of_999_is_accepted_by_the_field_and_saved(self):
         # The field had step="10": a browser refused 999 with a bubble of its own and never sent it.
-        page = self.client.get("/profile").data.decode()
+        page = self.client.get("/budget").data.decode()
         field = dict(re.findall(r'([\w-]+)="([^"]*)"', re.search(r'<input [^>]*name="budget"[^>]*>', page).group(0)))
         self.assertEqual(field.get("id"), "budget", "the budget in the bar at the top leads to this field")
         self.assertIn(field.get("step", "1"), ("1", "any"), "a browser would refuse a budget that is not a multiple of the step")
@@ -625,8 +624,8 @@ class BudgetBar(AppCase):
         self.assertEqual(self.labels(page), ["Total", "Budget", "Left"])
         first = re.search(r'<div class="num">(.*?)</div>', page).group(1)       # the walk-through reads the total here
         self.assertEqual(first, f'<span class="lbl">Total</span><b>{eur(w.total)}</b>')
-        self.assertIn('<a href="/profile#budget"', page)
-        self.assertIn('id="budget"', self.client.get("/profile").data.decode())
+        self.assertIn('<a href="/budget"', page)
+        self.assertIn('id="budget"', self.client.get("/budget").data.decode())
 
     def test_over_budget_says_by_how_much(self):
         profile_mod.save({**profile_mod.load(), "budget": 500})

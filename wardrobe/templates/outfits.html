@@ -344,7 +344,7 @@
 {# A kind he ticked that his budget does not reach yet (config/budget.toml): its pieces are not in his plan. #}
 <p class="empty">
   {% for kind, at in waits_here.items() %}No outfits for “{{ OCCASIONS[occasion]|lower }}” yet: {{ kind }} joins your plan at a budget of about {{ at|eur }}.{% endfor %}
-  <a href="{{ url_for('profile_page') }}#budget">Your budget</a> · <a href="{{ url_for('outfits_page', occasion='all') }}">All outfits</a>
+  <a href="{{ url_for('budget_page') }}">Your budget</a> · <a href="{{ url_for('outfits_page', occasion='all') }}">All outfits</a>
 </p>
 {% elif street_missing %}
 {# His street pieces have nothing picked (a list without hoodies, cargo trousers or chunky sneakers): each named, with

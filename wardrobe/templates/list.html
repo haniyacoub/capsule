@@ -2,6 +2,7 @@
 {% block title %}Shopping list · {{ site_name }}{% endblock %}
 {% block main %}
 {% from "_macros.html" import icon %}
+<p class="back"><a href="{{ url_for('wardrobe') }}">My wardrobe</a></p>
 <h1 class="page-title">Shopping list</h1>
 {# After the swap for a product sold out in his size: what changed, with Undo (_changed.html). #}
 {% if said %}<div class="flash said" role="status">{% include "_changed.html" %}</div>{% endif %}
@@ -37,7 +38,7 @@
   {# Over budget: the amount in red, as plain text with the small flag before it. #}
   <div class="grand-row {{ 'neg' if sl.remaining < 0 else 'pos' }}"><span>{{ 'Over budget' if sl.remaining < 0 else 'Left' }}</span><b>{% if sl.remaining < 0 %}{{ icon('flag') }} {% endif %}{{ sl.remaining|abs|eur }}</b></div>
   {% else %}
-  <div class="grand-row muted"><span>Budget</span><span><a href="{{ url_for('profile_page') }}#budget">Set a budget</a></span></div>
+  <div class="grand-row muted"><span>Budget</span><span><a href="{{ url_for('budget_page') }}">Set a budget</a></span></div>
   {% endif %}
 </section>
 {% endif %}

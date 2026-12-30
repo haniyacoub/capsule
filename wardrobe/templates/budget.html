@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Your budget · {{ site_name }}{% endblock %}
+{# The budget, one tap from the top of Outfits (app.py, budget_page). No budget bar here: this is where it is set. #}
+{% block summary %}{% endblock %}
+{% block main %}
+{% from "_macros.html" import budget_pick %}
+<h1 class="page-title">Your budget</h1>
+<form class="form card budget-form" method="post" action="{{ url_for('budget_page') }}">{{ csrf_field() }}
+  {{ budget_pick(budget, 'For the whole wardrobe') }}
+  <p class="muted small" id="budget-says">{% if 'budget' in answered %}Your outfits are planned to fit it, up to {{ budget.most }} pieces. To have no budget, choose “Other amount” and empty its field.{% else %}You have not set one yet. Until you do, your outfits are planned for {{ profile.budget|eur }}.{% endif %}</p>
+  <div class="budget-acts"><button class="btn">Save budget</button> <a href="{{ url_for('outfits_page') }}">Back to the outfits</a></div>
+</form>
+{% endblock %}

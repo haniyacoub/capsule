@@ -539,6 +539,7 @@ class TickingOnProfile(AppCase):
         under = said(re.search(r'<p class="muted small" id="kinds-say">.*?</p>', page, re.S).group(0))
         self.assertEqual(under, "Tick any. They join your plan in this order, as your budget allows. Your budget is "
                                 "300 €: Streetwear joins at about 346 €.")
+        page = self.client.get("/budget").get_data(as_text=True)
         choices = [said(label) for label in re.findall(r'<label class="check budget-choice">(.*?)</label>', page, re.S)]
         self.assertEqual(choices[:4], [
             "Starter 150 € about 7 pieces Office joins at about 206 € Streetwear joins at about 346 €",

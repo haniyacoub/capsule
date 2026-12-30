@@ -618,9 +618,10 @@ if (aboutYou) {
   sayUnsaved();          // the fields as the browser kept them (Back, a reload), which may not be the ones saved
 }
 
-// 13a. Profile: the tabs, a real tablist. One tab is open at a time; the arrow keys (and Home and End) move between the
+// 13a. Profile: its four sections. On a phone they are first a menu of four; a tap opens one on its own, with the way
+//      back over it (the phone's own Back does the same). On a computer they are tabs, a real tablist. One tab is open at a time; the arrow keys (and Home and End) move between the
 //      tabs and open them, and Tab goes from the open tab into its controls. The address keeps the open tab
-//      (/profile#colours), so a link to a place on the page opens its tab: #budget (the budget bar), #sizes ("Change"
+//      (/profile#style), so a link to a place on the page opens its tab: #budget (the budget bar), #sizes ("Change"
 //      by Your sizes), #model (where "Model saved" is said), #photo (where the photo's messages are said), #style (the style chat). The form
 //      carries the open tab, so that a save comes back to it. Over the middle, a switch shows the drawn figure or
 //      "Your model" (the AI picture); changing a choice that the figure shows brings the figure back.
@@ -632,7 +633,7 @@ if (profileCreator) {
   const panelsOf = (name) => [...profileCreator.querySelectorAll(`.cc-panel[data-tab="${name}"]`)];
   const tabField = profileCreator.querySelector('[data-cc-tab-field]');
   const tabOf = (hash) => {
-    const name = { model: 'body', photo: 'you', style: 'you' }[hash] || hash;
+    const name = { photo: 'model', colours: 'style' }[hash] || hash;
     return names.includes(name) ? name : null;
   };
   // The top of the controls' card, brought back into view when the page was scrolled past it (on a phone it then
@@ -664,9 +665,27 @@ if (profileCreator) {
     });
     names.forEach((other) => panelsOf(other).forEach((panel) => { panel.hidden = other !== name; }));
     tabField.value = name;
+    profileCreator.dataset.open = name;
+    back.hidden = false;
+  };
+  // A phone's menu: no section open.
+  const back = profileCreator.querySelector('[data-cc-back]');
+  const phone = window.matchMedia('(max-width: 759.98px)');       // as app.css
+  const menu = () => {
+    delete profileCreator.dataset.open;
+    back.hidden = true;
+    tabField.value = '';
+    tabs.forEach((tab) => { tab.setAttribute('aria-selected', 'false'); tab.tabIndex = 0; });
   };
   const choose = (name, focus = false) => {
+    const fromMenu = phone.matches && !('open' in profileCreator.dataset);
     open(name, focus);
+    if (fromMenu) {
+      history.pushState({ section: name }, '', `#${name}`);
+      window.scrollTo(0, 0);
+      back.focus({ preventScroll: true });
+      return;
+    }
     history.replaceState(history.state, '', `#${name}`);
     keepInView();
   };
@@ -674,6 +693,20 @@ if (profileCreator) {
   tablist.addEventListener('click', (e) => {
     const tab = e.target.closest('[role=tab]');
     if (tab) choose(tab.id.slice('tab-'.length));
+  });
+  back.addEventListener('click', () => {
+    if (history.state && history.state.section) { history.back(); return; }
+    history.replaceState(null, '', location.pathname);
+    const was = profileCreator.dataset.open;
+    menu();
+    const tab = tabs.find((one) => one.id === `tab-${was}`);
+    if (tab) tab.focus();
+  });
+  window.addEventListener('popstate', () => {
+    if (!location.hash && phone.matches) { menu(); window.scrollTo(0, 0); }
+  });
+  phone.addEventListener('change', () => {
+    if (!phone.matches && !('open' in profileCreator.dataset)) open(names[0]);
   });
   tablist.addEventListener('keydown', (e) => {
     const at = tabs.indexOf(document.activeElement);
@@ -712,7 +745,7 @@ if (profileCreator) {
     }
   };
   // The tabs work from here on: app.css lays the page out around the middle. Save goes last in the card, after the
-  // photo's forms of the You tab, so that it can stay at the bottom of the screen on every tab and comes last by
+  // photo's forms of My model, so that it can stay at the bottom of the screen on every tab and comes last by
   // keyboard too (without JavaScript it stays right under the fields it saves).
   const asked = decodeURIComponent(location.hash.slice(1));
   const saveBar = card.querySelector('.cc-save');
@@ -726,7 +759,8 @@ if (profileCreator) {
     fittedWidth = window.innerWidth;
     fitMiddle();
   });
-  open(tabOf(asked) || names[0]);
+  if (tabOf(asked) || !phone.matches) open(tabOf(asked) || names[0]);
+  else menu();
   // Where the page lands: a message at the top (after a save) is seen first; else the place the address names.
   if (document.querySelector('main > .flash')) window.scrollTo(0, 0);
   else land(asked);
@@ -747,7 +781,7 @@ if (profileCreator) {
       if (button) show(button.dataset.show);
     });
     profileCreator.addEventListener('change', (e) => {
-      if (e.target.closest('#panel-body') || ['height_cm', 'weight_kg', 'chest_cm', 'waist_cm'].includes(e.target.name)) show('figure');
+      if (e.target.closest('#panel-model') || ['height_cm', 'weight_kg', 'chest_cm', 'waist_cm'].includes(e.target.name)) show('figure');
     });
     show('figure');
     switcher.hidden = false;
@@ -994,7 +1028,8 @@ const chatInView = (chat, said, field) => {
     const box = bar.getBoundingClientRect();
     if (box.height && box.top > window.innerHeight / 2) floor = Math.min(floor, box.top);
   });
-  const tabs = document.querySelector('.cc-tabs');
+  // (On a phone the way back stands at the top instead of the tabs, which are hidden there: 13a.)
+  const tabs = [...document.querySelectorAll('.cc-tabs, .cc-back')].find((bar) => bar.getClientRects().length);
   const area = chat.getBoundingClientRect();
   const across = tabs && (() => {
     const box = tabs.getBoundingClientRect();
