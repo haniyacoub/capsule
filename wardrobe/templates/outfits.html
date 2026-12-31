@@ -160,8 +160,8 @@
           {% for p in o.pieces %}
           {% call piece(o, p, 'tile', (p.shown_name or p.slot_name) ~ (' — you own this' if p.owned else ' — no longer offered' if p.gone else ': ' ~ p.name)) %}
             {{ pic('' if p.owned else p.image_url, p.hex, p.name, (p.shown_name or p.slot_name), kind=p.category) }}
-            {# Under the photo, the same on every tile: the piece, its price, its store. On a phone, once the outfit's
-               picture is there, the tiles are the row of small ones under it, with the price alone (app.css). #}
+            {# Under the photo, the same on every tile: the piece, its price, its store. Once the outfit's picture is
+               there it lies over the tiles, in the same box (app.css). #}
             <span class="cap"><b class="cap-name">{{ p.shown_name or p.slot_name }}</b><span class="cap-price">{% if p.owned %}Owned{% else %}{{ p.price|eur }}{% if p.changed %} · changed{% endif %}{% endif %}</span><span class="cap-store">{% if p.gone %}No longer offered{% elif not p.owned %}{{ STORES.get(p.store, p.store) }}{% endif %}</span></span>
           {% endcall %}
           {% endfor %}
@@ -231,8 +231,10 @@
              swap), so that it is always the number he saw. #}
           {% set shown_at = loop.index %}
           {% include "_save_button.html" %}
-          {# No "Not for me" under an outfit he can already wear, every piece his (review N6): it is his to save. #}
-          {% if o.sig and not o.saved and not (o.adds and o.adds.all_yours) %}
+          {# "Not for me" under every outfit he has not added, also one that adds nothing because its pieces are all his
+             already: whether he likes a combination is not a question of money. (From 18 Nov to 31 Dec 2026 it was
+             left off those, review N6: with his whole plan in his wardrobe no outfit at all could be declined.) #}
+          {% if o.sig and not o.saved %}
           {# Where the page comes back to after the no (app.py, outfits_no): the outfit that follows this one in the
              row ("next", its key); after the last one, whatever then stands in its place ("i", its place). #}
           <form class="no" method="post" action="{{ url_for('outfits_no') }}">{{ csrf_field() }}
