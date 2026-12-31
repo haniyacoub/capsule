@@ -1980,9 +1980,11 @@ def create_app() -> Flask:
     def drawn_by_itself(key: str, pieces: list[dict] | None):
         """The page asks for the front picture of an outfit he is looking at, or of the one after it, without a tap
         (app.js, 7; _look.html marks the outfits). Where that no longer applies (today's are used up, the outfit is
-        gone, the service is being left alone) nothing is drawn and nothing is said: 204, and the page stays as it
-        is, with "See it worn". A picture that is there already, or under way, is shown and costs nothing. Only the
-        front picture, and never a new version of one: whatever else the request says is not read."""
+        gone, the service is being left alone, drawing it failed a little while ago) nothing is drawn and nothing
+        is said: 204, and the page stays as it is, with "See it worn". A picture that is there already, or under
+        way, is shown and costs nothing. Only the front picture, and never a new version of one: whatever else the
+        request says is not read. Nobody tapped for this picture: if drawing it fails, nothing is said about that
+        either (looks.request, quiet), and "See it worn" is there again."""
         if pieces is None:
             return "", 204
         # With `auto` every outfit looked at is drawn, and a refusal is said as after a tap (as it always was).
@@ -1991,9 +1993,11 @@ def create_app() -> Flask:
         if counted:
             photos = looks.gallery(pieces) or [looks.Photo(looks.FRONT, looks.FRONT_LABEL)]
             front = photos[0].look
+            if front and front.status == "failed":
+                return "", 204              # not by itself again, for as long as a failure is remembered (looks._view)
             if not (front and front.status in ("ready", "working")) and not draws_by_itself():
                 return "", 204
-        look = looks.request(pieces, asked=False, by_itself=counted)
+        look = looks.request(pieces, asked=False, by_itself=counted, quiet=counted)
         if look is None:
             abort(404)                      # AI pictures are switched off
         if counted and look.status not in ("ready", "working"):
@@ -2007,10 +2011,11 @@ def create_app() -> Flask:
     def draw_on_yes(pieces: list[dict]) -> None:
         """An outfit he adds is drawn on the model without another tap (config/looks.toml, on_yes): My wardrobe shows
         it. Within the same daily limits as any picture, never twice (looks.request), and never in the way of the
-        yes: whatever goes wrong here, the outfit is in his wardrobe, with "See it worn" still under it."""
+        yes: whatever goes wrong here, the outfit is in his wardrobe, with "See it worn" still under it, and nothing
+        is said about a picture nobody tapped for (looks.request, quiet)."""
         try:
             if looks.load_rules()["pictures"].get("on_yes", False) and not looks.held_off():
-                looks.request(pieces, asked=False)
+                looks.request(pieces, asked=False, quiet=True)
         except Exception:
             app.logger.exception("The picture of an outfit just added could not be started")
 

@@ -6,7 +6,9 @@
    been on screen for a moment, and says so to the server (by_itself), which decides again (app.drawn_by_itself).
    With `auto_today` it presses for the outfit after it as well (data-auto-look="ahead"), so that it is likely
    there when he moves on. `first`: the first outfit on
-   the page, whose picture is fetched before anything else.
+   the page, whose picture is fetched before anything else. A picture nobody tapped for that could not be drawn
+   says nothing (failed, without a message: looks._view): "See it worn" as before, and not asked for by itself
+   again while that is remembered.
 
    Nothing under the picture moves when the state changes: what is being done
    (asked for, drawing, waiting its turn, failed) is said in a band across the top
@@ -90,8 +92,8 @@
   <input type="hidden" name="key" value="{{ key }}">
   {% if by_itself %}<input type="hidden" name="by_itself" value="1" disabled>{% endif %}
   {% if shot != 'front' %}<input type="hidden" name="shot" value="{{ shot }}">{% endif %}
-  {% if look %}<span class="look-msg" role="status">{{ look.message }}</span>{% else %}<span><span class="whole">See this outfit worn by the model, drawn by AI.</span><span class="half">On the model, drawn by AI.</span></span>{% endif %}
-  {% if not look or look.status == 'failed' %}<button class="btn small">{{ 'Try again' if look else 'See it worn' }}</button>{% endif %}
+  {% if look and look.message %}<span class="look-msg" role="status">{{ look.message }}</span>{% else %}<span><span class="whole">See this outfit worn by the model, drawn by AI.</span><span class="half">On the model, drawn by AI.</span></span>{% endif %}
+  {% if not look or look.status == 'failed' %}<button class="btn small">{{ 'Try again' if look and look.message else 'See it worn' }}</button>{% endif %}
 </form>
 <span class="look-line" aria-hidden="true"></span>
 {{ shot_row }}

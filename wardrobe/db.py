@@ -31,7 +31,7 @@ from datetime import datetime
 
 from . import paths, settings
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 LOCAL_USER_ID = 1
 
 # SQLite 3.51.0 and 3.51.1 can deadlock when threads of one process open and close connections at the same moment,
@@ -108,7 +108,7 @@ CREATE TABLE reset_tokens (             -- only a hash of each emailed token is 
 # Added in version 3: the AI pictures of outfits (looks.py). Version 4 changed look_requests:
 # an entry now outlives its account (with no name on it), so that deleting an account and
 # signing up again cannot be used to get round the day's total. Version 14 added its column
-# by_itself (_migrate adds it to a table from before).
+# by_itself, version 15 the columns quiet and for_owner of looks (_migrate adds them to tables from before).
 # (No semicolons inside the comments: the statements are split on them.)
 SCHEMA_PICTURES = """
 CREATE TABLE IF NOT EXISTS looks (      -- one row per picture, the files are in <data>/looks/
@@ -118,7 +118,11 @@ CREATE TABLE IF NOT EXISTS looks (      -- one row per picture, the files are in
     started_at REAL NOT NULL,
     file       TEXT,                    -- the picture, once there is one
     error      TEXT,                    -- why the last attempt failed
-    service    TEXT NOT NULL DEFAULT ''
+    service    TEXT NOT NULL DEFAULT '',
+    quiet      INTEGER NOT NULL DEFAULT 0,   -- 1: nobody tapped for the last attempt (an outfit he looked at, or
+                                        -- one he just added), so if it failed nothing is said (looks._view)
+    for_owner  TEXT                     -- where `error` tells customers nothing about the inside: what went wrong
+                                        -- with the image service, for an owner to read in its place
 );
 CREATE TABLE IF NOT EXISTS look_requests (   -- when a picture was asked for: the daily limits
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -390,6 +394,13 @@ def _migrate() -> None:
         # Every picture counted before was asked for, or drawn as its outfit was added: 0.
         if "by_itself" not in {row[1] for row in con.execute("PRAGMA table_info(look_requests)")}:
             con.execute("ALTER TABLE look_requests ADD COLUMN by_itself INTEGER NOT NULL DEFAULT 0")
+        # New in version 15: whether anybody tapped for a picture's last attempt, and what an owner reads where
+        # customers are told nothing about the inside (looks._view). Every attempt from before says what it said: 0.
+        there = {row[1] for row in con.execute("PRAGMA table_info(looks)")}
+        if "quiet" not in there:
+            con.execute("ALTER TABLE looks ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0")
+        if "for_owner" not in there:
+            con.execute("ALTER TABLE looks ADD COLUMN for_owner TEXT")
         for statement in SCHEMA_PHOTOS.split(";"):     # new in version 8, safe to repeat
             if statement.strip():
                 con.execute(statement)
@@ -1047,24 +1058,28 @@ def look_made_from(key: str) -> str | None:
 
 
 def start_look(key: str, service: str, stale_before: float, waiting_before: float,
-               again: bool = False, owner: int | None = None, made_from: str | None = None) -> bool:
+               again: bool = False, owner: int | None = None, made_from: str | None = None,
+               quiet: bool = False) -> bool:
     """Claim the drawing of one picture. True for exactly one caller: a new picture, another try
     after a failure or after an attempt that died (drawing since before `stale_before`, or waiting
     its turn since before `waiting_before`), or with `again` a fresh version of a finished one.
-    `made_from`: the file of the front picture it is made from (looks.py), for one of an outfit's further pictures."""
+    `made_from`: the file of the front picture it is made from (looks.py), for one of an outfit's further pictures.
+    `quiet`: nobody tapped for this attempt, so if it fails nothing is said. Written with every attempt, as is
+    what the one before left to say: a tap after a quiet failure says what went wrong, and the other way round."""
     now = time.time()
     with connect() as con:
-        cur = con.execute("INSERT OR IGNORE INTO looks (key, user_id, status, started_at, service) "
-                          "VALUES (?, ?, 'waiting', ?, ?)", (key, owner, now, service))
+        cur = con.execute("INSERT OR IGNORE INTO looks (key, user_id, status, started_at, service, quiet) "
+                          "VALUES (?, ?, 'waiting', ?, ?, ?)", (key, owner, now, service, int(quiet)))
         if cur.rowcount == 1:
             if made_from:
                 con.execute("INSERT OR REPLACE INTO looks_made_from (key, front) VALUES (?, ?)", (key, made_from))
             return True
         cur = con.execute(
-            "UPDATE looks SET status = 'waiting', started_at = ?, error = NULL, service = ? WHERE key = ? AND "
+            "UPDATE looks SET status = 'waiting', started_at = ?, error = NULL, for_owner = NULL, quiet = ?, "
+            "service = ? WHERE key = ? AND "
             "(status = 'failed' OR (status = 'working' AND started_at < ?) "
             " OR (status = 'waiting' AND started_at < ?) OR (status = 'ready' AND ?))",
-            (now, service, key, stale_before, waiting_before, int(again)))
+            (now, int(quiet), service, key, stale_before, waiting_before, int(again)))
         return cur.rowcount == 1
 
 
@@ -1083,15 +1098,17 @@ def finish_look(key: str, file: str) -> str | None:
         row = con.execute("SELECT file FROM looks WHERE key = ?", (key,)).fetchone()
         if row is None:
             raise LookupError(key)
-        con.execute("UPDATE looks SET status = 'ready', file = ?, error = NULL WHERE key = ?", (file, key))
+        con.execute("UPDATE looks SET status = 'ready', file = ?, error = NULL, for_owner = NULL WHERE key = ?",
+                    (file, key))
     return row["file"]
 
 
-def fail_look(key: str, error: str) -> None:
-    """The attempt failed. A picture that existed before the attempt stays."""
+def fail_look(key: str, error: str, for_owner: str | None = None) -> None:
+    """The attempt failed. A picture that existed before the attempt stays. `for_owner`: what an owner reads in
+    place of `error`, where that tells customers nothing about the inside (looks._view)."""
     with connect() as con:
-        con.execute("UPDATE looks SET status = CASE WHEN file IS NULL THEN 'failed' ELSE 'ready' END, error = ? "
-                    "WHERE key = ?", (error, key))
+        con.execute("UPDATE looks SET status = CASE WHEN file IS NULL THEN 'failed' ELSE 'ready' END, error = ?, "
+                    "for_owner = ? WHERE key = ?", (error, for_owner, key))
 
 
 def drop_personal_looks(user_id: int) -> list[str]:

@@ -75,17 +75,19 @@ SAY = {
 }
 OPERATORS = {"key", "account", "model", "request"}      # nothing a customer can do about these …
 CLOSED = "Pictures are not available at the moment."    # … so this is all they are told
+# An owner (python -m wardrobe owner add) can do something about them: where his customers read CLOSED he reads what
+# the image service answered, in one short sentence (_for_owner, _to_owner).
 
 # When the service itself is the problem, asking again at once only repeats the failure (and every
 # outfit looked at would ask). So this server process holds off for a while: five minutes after a
 # problem the operator has to fix, half a minute after "busy". Restarting the app clears it.
 HOLD_OFF = {"operator": 300, "busy": 30}
-_held: tuple[float, str] = (0.0, "")                    # (until when, what to say meanwhile)
+_held: tuple[float, str, str] = (0.0, "", "")           # (until when, what to say meanwhile, and to an owner: _for_owner)
 
 
 def held_off() -> str | None:
     """What to say instead of drawing, while the service is being left alone; None when it is not."""
-    until, message = _held
+    until, message, _ = _held
     return message if time.time() < until else None
 
 
@@ -379,7 +381,8 @@ class Look:
     key: str
     status: str                  # working | ready | failed | limit
     file: str | None = None      # the picture's name under /looks/ (kept while a new version is drawn)
-    message: str = ""            # why it failed or is refused; when ready, why a new version was not drawn
+    message: str = ""            # why it failed or is refused; when ready, why a new version was not drawn.
+    #                              Failed without a word: nobody tapped for it, so nothing is said (_told).
 
 
 def folder() -> Path:
@@ -402,13 +405,37 @@ def _view(row: dict | None) -> Look | None:
         state, message = "failed", SAY["stalled"]
     # What went wrong is worth showing for a while. After an hour, or once the app was restarted,
     # it may have been put right: the message goes, and a picture that failed is tried afresh.
-    if row["started_at"] < max(STARTED, now - FORGET_FAILURE_SECONDS):
-        message = ""
+    forgotten = row["started_at"] < max(STARTED, now - FORGET_FAILURE_SECONDS)
+    message = "" if forgotten or not message else _told(row, message)
     if file:                                     # there is a picture, whatever happened to the last attempt
         return Look(row["key"], "ready", file, message)
-    if state == "failed" and message:
+    if state == "failed" and not forgotten:      # with what went wrong, or (nobody tapped for it) without a word
         return Look(row["key"], "failed", None, message)
     return None                                  # nothing to show: as if it had never been asked for
+
+
+def _told(row: dict, message: str) -> str:
+    """What whoever is looking is told about an attempt that failed. Nothing, when nobody tapped for it (`quiet`: an
+    outfit he looked at, or one he just added): the outfit says "See it worn" as before. It still counts as failed
+    for as long as a failure is remembered (_view), so it is not drawn by itself again and again meanwhile.
+    Else what went wrong, and to an owner what the image service answered where his customers are told nothing
+    about the inside."""
+    if row["quiet"]:
+        return ""
+    return _to_owner(message, row["for_owner"])
+
+
+def _to_owner(said: str, for_owner: str | None) -> str:
+    """`said`; or, where that is all customers are told about a problem only the operator can put right (CLOSED)
+    and an owner is looking, what the image service answered. Chosen for whoever looks, each time: the same
+    picture (of the house model) is shown to every account."""
+    if said != CLOSED or not for_owner:
+        return said
+    try:
+        owner = db.is_owner(db.uid())
+    except RuntimeError:                         # nobody signed in
+        owner = False
+    return for_owner if owner else said
 
 
 def get(key: str) -> Look | None:
@@ -671,7 +698,7 @@ USED_UP = {
 
 
 def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: bool = True,
-            by_itself: bool = False) -> Look | None:
+            by_itself: bool = False, quiet: bool = False) -> Look | None:
     """Start drawing one picture of an outfit, or say where that picture stands. None while AI pictures are off.
 
     `shot`: the front picture, or the name of one made from it ([poses], [scenes]). One of those needs the front
@@ -686,6 +713,8 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: b
     (pictures.by_itself_per_day): with today's used up it is refused like any picture over a limit, and one that
     is started is counted among them. Whether one was started is decided here, with the day's other limits, in one
     step (db.take_look_ticket): a picture that is there or under way uses none up.
+    `quiet`: nobody tapped for this picture, so if drawing it fails nothing is said about that (_told): the outfit
+    says "See it worn" as before, and a tap there says what goes wrong like any tap.
     """
     chosen = service()
     if chosen is None:
@@ -722,7 +751,7 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: b
 
     waiting = held_off()
     if waiting:
-        return refused(waiting, "failed")
+        return refused(_to_owner(waiting, _held[2]), "failed")
     now, limits = time.time(), rules["pictures"]
     ticket, used_up = db.take_look_ticket(now - 24 * 3600, limits["per_day"],
                                           limits["per_customer_per_day"] if settings.PRODUCTION else None,
@@ -736,7 +765,7 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: b
         db.note_event("picture")    # for the owner's count of a trial (trial.py)
     lost = row is not None and row["status"] == "ready" and look is None    # its file was deleted by hand
     if db.start_look(key, chosen.tag, now - STALE_SECONDS, now - QUEUE_SECONDS, again=again or lost, owner=owner,
-                     made_from=anchor):
+                     made_from=anchor, quiet=quiet):
         # The person's own photo goes with the front picture only: the others get the front picture, and he is in it.
         photo = who.photo.read_bytes() if who.photo and reference is None else None
         # A drawing turn that is free now is taken here, and the picture marked as being drawn, before the page is
@@ -870,7 +899,7 @@ def _draw(key: str, chosen: imagegen.Service, text: str, photo: bytes | None, ti
         try:
             waiting = None if turn else held_off()
             if waiting:                                  # the service failed for another picture meanwhile
-                db.fail_look(key, waiting)
+                db.fail_look(key, waiting, _held[2] or None)
                 db.drop_look_request(ticket)
                 return None
             if not turn and not db.touch_look(key):      # no longer wanted: its account went, or it was started afresh
@@ -903,12 +932,13 @@ def _draw(key: str, chosen: imagegen.Service, text: str, photo: bytes | None, ti
                 # problem to solve, not a reason to stop drawing for everybody, and it counts as theirs.
                 problem = imagegen.DrawError("photo", problem.detail)
             said = _say(problem)
-            db.fail_look(key, said)
+            for_owner = _for_owner(problem) if said == CLOSED else None
+            db.fail_look(key, said, for_owner)
             if problem.free:
                 db.drop_look_request(ticket)
             wait = HOLD_OFF.get("operator" if problem.kind in OPERATORS else problem.kind)
             if wait:
-                _held = (time.time() + wait, said)
+                _held = (time.time() + wait, said, for_owner or "")
             level = logging.ERROR if problem.kind in OPERATORS else logging.WARNING
             log.log(level, "Look %s was not drawn (%s): %s", key, problem.kind, problem.detail)
             _write_down(key, chosen.tag, problem.kind, problem.detail)
@@ -929,6 +959,24 @@ def _say(problem: imagegen.DrawError) -> str:
     if settings.PRODUCTION and not settings.on_this_machine():
         return CLOSED if problem.kind in OPERATORS else text
     return f"{text} {problem.detail.rstrip('.')}." if problem.detail else text
+
+
+_ANSWERED = re.compile(r"(?P<who>.+?) answered \d{3}[^:]*: (?P<words>.+)")     # as imagegen._detail writes it
+
+
+def _for_owner(problem: imagegen.DrawError) -> str:
+    """What went wrong with the image service, for an owner to read on the page where his customers read CLOSED:
+    the service's own first sentence ("Google says: Your prepayment credits are depleted."), cut short where it is
+    long: the band over a picture on a phone has room for two lines beside its button. All of the service's answer
+    is in the server's log and in problems.log (_write_down). Where the service said nothing in words, the
+    operator's line for that kind of problem (SAY)."""
+    found = _ANSWERED.fullmatch(" ".join(problem.detail.split()))
+    if not found:
+        return SAY.get(problem.kind, SAY["unknown"])
+    first = re.split(r"(?<=[.!?])\s", found["words"], maxsplit=1)[0]
+    if len(first) > 60:
+        first = first[:59].rstrip() + "…"
+    return f"{found['who']} says: {first if first[-1] in '.!?…' else first + '.'}"
 
 
 def _write_down(key: str, tag: str, kind: str, detail: str, what: str = "look") -> None:

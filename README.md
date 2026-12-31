@@ -461,6 +461,16 @@ Things to know:
   November 2026 and tested up to the point where a real key is needed. If the
   first picture fails, the message under the outfit says why, in the service's
   own words, and the same line is added to `data/looks/problems.log`.
+- A picture nobody tapped for (of an outfit looked at, or of one just added)
+  that cannot be drawn says nothing: the outfit says "See it worn" as before,
+  and a tap there says what goes wrong like any tap. It is not tried by itself
+  again for an hour, so an outfit that cannot be drawn does not use up the
+  day's ten.
+- Customers of a public service are only told "Pictures are not available at
+  the moment." when the fault is yours to fix. An owner (`owner add`, below)
+  reads the service's own first sentence in its place, for example "Google
+  says: Your prepayment credits are depleted." (the whole answer is in the
+  log and in `problems.log`).
 - After a failure that needs you (wrong key, no credit, a model name the
   service does not know) the app leaves the service alone for five minutes
   instead of asking again for every outfit you open. Restarting the app clears
