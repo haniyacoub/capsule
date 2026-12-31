@@ -74,10 +74,10 @@ BY_ENDPOINT = {
     "outfits_no": "no",
     **dict.fromkeys(("slot_pick", "slot_restore", "slot_lock", "slot_own", "slot_keep", "slot_spare", "slot_colour",
                      "slot_import", "slot_details", "slot_remove", "slots_add", "slots_save", "slots_delete",
-                     "slots_repropose", "outfits_tryon"), "change"),
+                     "slots_repropose", "outfits_tryon", "wardrobe_outfit"), "change"),
     **dict.fromkeys(("outfits_look", "outfits_look_state", "outfits_photos", "outfits_video", "outfits_video_make",
                      "video_file", "look_full", "profile_picture", "profile_model"), "pictures"),
-    **dict.fromkeys(("settings", "profile_page", "profile_sizes_ok", "profile_style_brief", "profile_style_say",
+    **dict.fromkeys(("settings", "budget_page", "profile_page", "profile_sizes_ok", "profile_style_brief", "profile_style_say",
                      "profile_photo", "profile_photo_file", "welcome"), "you"),
     **dict.fromkeys(("outfits_buy", "list_page", "list_csv", "list_markdown",
                      "went"),       # a followed store link, told by a customer's page (trial.py): a visitor has none

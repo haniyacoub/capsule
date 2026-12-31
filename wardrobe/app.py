@@ -29,7 +29,7 @@ from markupsafe import Markup
 from werkzeug.exceptions import HTTPException, NotFound
 
 from . import (auth, capsule, catalog, colours, composition, db, export, guests, imagegen, looks, mock, mockimg,
-               outfits, owner, person, programmes, selection, shared, style, stylechat, trial, tryon, yes)
+               outfits, owner, person, photos, programmes, selection, shared, style, stylechat, trial, tryon, yes)
 from . import figure
 from . import videos
 from . import profile as profile_mod
@@ -42,11 +42,12 @@ from .paths import ROOT
 from .sizes import ALPHA
 
 # The tabs, in order. The outfits on the AI model are the heart of Stilsmith, so they come first.
-# The plan editor (/slots) has no tab: "Edit the plan" on the Wardrobe page leads to it.
+# Three: look (Outfits, with the budget), have (My wardrobe: his outfits, then the pieces to buy, store by store) and
+# you (Profile). What has no tab is reached from one of them: the plan editor (/slots), the list to print or download
+# (/list) from My wardrobe, the budget (/budget) from the top of Outfits, the account (/account) from Profile's foot.
 NAV = [
     ("outfits", "Outfits", "outfits_page"),
-    ("wardrobe", "Wardrobe", "wardrobe"),
-    ("list", "Shopping", "list_page"),
+    ("wardrobe", "My wardrobe", "wardrobe"),
     ("profile", "Profile", "profile_page"),
 ]
 
@@ -436,6 +437,7 @@ def create_app() -> Flask:
     app.jinja_env.lstrip_blocks = True
     app.jinja_env.filters["eur"] = eur
     app.jinja_env.filters["weblink"] = weblink
+    app.jinja_env.filters["photo"] = photos.sized     # a store's photo in the size the page shows
     app.jinja_env.filters["as_picked"] = english.as_picked     # 'Dark brown derby shoes' filled by a loafer -> 'Dark brown loafers'
     app.jinja_env.globals["outfit_title"] = yes.title     # "Office, smart casual", over an outfit
     app.jinja_env.filters["outfit_name"] = yes.name       # an outfit's pieces -> 'outfit with the navy blazer and grey trousers'
@@ -831,10 +833,46 @@ def create_app() -> Flask:
         gone = shared.gone_message(keep=request.method != "GET") if conf.PRODUCTION else ""
         w = selection.build()
         # The page shows his wardrobe (w.mine): the pieces of the outfits he said yes to, what he owns, what he kept.
+        if w.mine.slots:
+            db.note_event("list", once_in=db.SITTING)      # its pieces, store by store, to buy from (trial.py)
+        boards = saved_boards(w, db.list_saved())
         return page("wardrobe.html", w=w.mine, tab="wardrobe", gone=gone, said=change_said(w, None, "wardrobe"),
+                    boards=boards, looks_on=looks.attach(boards),       # his outfits first, on the model
                     n_plan=sum(view.planned for view in w.slots), news=wardrobe_news(w), taken=piece_taken_out(w),
                     spared=spare_said(w),
                     example_sizes=profile_mod.sizes_unconfirmed(profile_mod.load()))   # "in the example size"
+
+    @app.get("/wardrobe/outfit/<key>")
+    def wardrobe_outfit(key: str):
+        """One outfit's card on My wardrobe (_mine.html), asked for every few seconds while its picture is drawn.
+        Nothing (204) while it still is, so nothing on the page blinks."""
+        rows = [row for row in db.list_saved() if row["key"] == key]
+        if not rows:
+            return Response(status=286)     # taken out since: htmx stops asking
+        boards = saved_boards(selection.build(), rows)
+        looks_on = looks.attach(boards)
+        if looks_on and boards[0]["look"] and boards[0]["look"].status == "working":
+            return Response(status=204)
+        return render_template("_mine.html", o=boards[0], looks_on=looks_on)
+
+    @app.route("/budget", methods=["GET", "POST"])
+    def budget_page():
+        """What he wants to spend, one tap from the top of Outfits: it sizes the plan the outfits are made from
+        (config/budget.toml), so a save leads back to them."""
+        current = profile_mod.load()
+        if request.method in ("GET", "HEAD"):
+            return page("budget.html", tab="outfits", budget=budget_choices(current),
+                        answered=profile_mod.answered(current), profile=current)
+        sent = profile_mod.given_budget(profile_mod.budget_sent(request.form))
+        if sent is not None and sent == current["budget"]:      # as it was: it is his now, and nothing else changes
+            profile_mod.answer("budget")
+            flash("Budget saved.")
+            return redirect(url_for("outfits_page"))
+        # Everything but the budget is read from the profile as it is: this page asks for nothing else.
+        new, notes = profile_mod.from_form({**as_sent(current), "budget_choice": request.form.get("budget_choice"),
+                                            "budget": request.form.get("budget", "")}, current)
+        save_answers(current, new, notes, asked=())
+        return redirect(url_for("outfits_page"))
 
     @app.post("/settings")
     def settings():
@@ -1276,6 +1314,35 @@ def create_app() -> Flask:
                      if p["slot_id"] == view.slot["id"])
         return render_template("_piece_guest.html", p=piece, lock=guests.reason("shop", real=w.source != "mock"))
 
+    def saved_boards(w: selection.Wardrobe, rows: list[dict]) -> list[dict]:
+        """The outfits he said yes to (`rows`: db.list_saved), as My outfits and My wardrobe show them: each as it was
+        when he added it, with what has changed since."""
+        now_picked = {s.slot["id"]: (s.chosen.id if s.chosen and s.state != "owned" else None) for s in w.slots}
+        boards = []
+        for fav in rows:
+            as_saved = [dict(piece) for piece in outfits.with_roles(fav["pieces"])]
+            for piece in fav["pieces"]:   # has the wardrobe moved on since this was saved?
+                # A piece he has since removed from his plan (the plan page) is in no total and on no list:
+                # the outfit says so by name, and why it can no longer be bought as one.
+                piece["unplanned"] = piece["slot_id"] not in now_picked
+                piece["changed"] = (not piece["owned"] and not piece["unplanned"]
+                                    and now_picked.get(piece["slot_id"]) != piece["cand_id"])
+                if not piece["owned"] and piece.get("store") and not programmes.is_offered(piece["store"]):
+                    outfits.no_longer_offered(piece)
+            same_today = outfits.find(w, fav["key"])       # still one of today's outfits, product for product
+            # The same pieces as today's products make them: where "Buy this outfit" and "See it today" lead.
+            live = outfits.find_by_sig(w, fav["sig"]) if fav["sig"] else None
+            boards.append({"key": fav["key"], "sig": "", "label": fav["label"],
+                           "pieces": outfits.with_roles(fav["pieces"]),
+                           # Its picture is the one "See it worn" would draw: of today's pieces if it still exists,
+                           # else of the pieces as they were saved (also where a store has gone since).
+                           "look_pieces": outfits.snapshot(same_today) if same_today else as_saved,
+                           "cost": round(sum(p["price"] for p in fav["pieces"]), 2),
+                           "yes_sig": fav["sig"], "live": live.sig if live else "",
+                           "unplanned": [p["slot_name"] for p in fav["pieces"] if p["unplanned"]],
+                           "saved": True, "saved_at": catalog.collected_label({"collected_at": fav["saved_at"]})})
+        return boards
+
     @app.get("/outfits")
     def outfits_page():
         if guests.is_guest():
@@ -1308,30 +1375,7 @@ def create_app() -> Flask:
                 and last["sig"] in db.declined_sigs():
             answer = last
         if occasion == "saved":
-            now_picked = {s.slot["id"]: (s.chosen.id if s.chosen and s.state != "owned" else None) for s in w.slots}
-            boards = []
-            for fav in rows:
-                as_saved = [dict(piece) for piece in outfits.with_roles(fav["pieces"])]
-                for piece in fav["pieces"]:   # has the wardrobe moved on since this was saved?
-                    # A piece he has since removed from his plan (the plan page) is in no total and on no list:
-                    # the outfit says so by name, and why it can no longer be bought as one.
-                    piece["unplanned"] = piece["slot_id"] not in now_picked
-                    piece["changed"] = (not piece["owned"] and not piece["unplanned"]
-                                        and now_picked.get(piece["slot_id"]) != piece["cand_id"])
-                    if not piece["owned"] and piece.get("store") and not programmes.is_offered(piece["store"]):
-                        outfits.no_longer_offered(piece)
-                same_today = outfits.find(w, fav["key"])       # still one of today's outfits, product for product
-                # The same pieces as today's products make them: where "Buy this outfit" and "See it today" lead.
-                live = outfits.find_by_sig(w, fav["sig"]) if fav["sig"] else None
-                boards.append({"key": fav["key"], "sig": "", "label": fav["label"],
-                               "pieces": outfits.with_roles(fav["pieces"]),
-                               # Its picture is the one "See it worn" would draw: of today's pieces if it still exists,
-                               # else of the pieces as they were saved (also where a store has gone since).
-                               "look_pieces": outfits.snapshot(same_today) if same_today else as_saved,
-                               "cost": round(sum(p["price"] for p in fav["pieces"]), 2),
-                               "yes_sig": fav["sig"], "live": live.sig if live else "",
-                               "unplanned": [p["slot_name"] for p in fav["pieces"] if p["unplanned"]],
-                               "saved": True, "saved_at": catalog.collected_label({"collected_at": fav["saved_at"]})})
+            boards = saved_boards(w, rows)
             total = len(boards)
             said = change_said(w, None, "saved")       # the swap for a sold-out product, made under Saved
         else:
@@ -1886,6 +1930,7 @@ def create_app() -> Flask:
                 pieces = outfits.snapshot(outfit)
                 db.save_outfit(key, catalog.now_iso(), outfit.label, pieces, sig)
                 db.undecline_outfit(sig)        # (a yes to something he had said no to: the yes counts)
+                draw_on_yes(pieces)
                 # (`row`: the row as it stood before the yes, so that its Undo puts back every outfit where it was.)
                 said_before = db.get_setting("last_answer")     # the message before: called the same? (yes.answered)
                 # (`all_yours`: the yes added nothing and saved it to My outfits; `all_owned`: he owns every piece.)
@@ -1915,6 +1960,16 @@ def create_app() -> Flask:
         return redirect(url_for("outfits_page", occasion=occasion, at=sig or None,
                                 removed=key if want == "remove" else None, **row,
                                 _anchor=f"outfit-{back.key}" if back else None))
+
+    def draw_on_yes(pieces: list[dict]) -> None:
+        """An outfit he adds is drawn on the model without another tap (config/looks.toml, on_yes): My wardrobe shows
+        it. Within the same daily limits as any picture, never twice (looks.request), and never in the way of the
+        yes: whatever goes wrong here, the outfit is in his wardrobe, with "See it worn" still under it."""
+        try:
+            if looks.load_rules()["pictures"].get("on_yes", False) and not looks.held_off():
+                looks.request(pieces, asked=False)
+        except Exception:
+            app.logger.exception("The picture of an outfit just added could not be started")
 
     @app.post("/outfits/no")
     def outfits_no():
@@ -1991,7 +2046,7 @@ def create_app() -> Flask:
         db.note_event("list", once_in=db.SITTING)          # for the owner's count of a trial (trial.py)
         w = selection.build()
         # The list is of his wardrobe (w.mine): the pieces of the outfits he said yes to.
-        return page("list.html", w=w, tab="list", sl=export.build(w.mine), said=change_said(w, None, "list"),
+        return page("list.html", w=w, tab="wardrobe", sl=export.build(w.mine), said=change_said(w, None, "list"),
                     **your_sizes())
 
     @app.post("/went")
@@ -2181,9 +2236,10 @@ def create_app() -> Flask:
                 flash(changed)
         return answer
 
-    def save_answers(current: dict, new: dict, notes: list[str]):
+    def save_answers(current: dict, new: dict, notes: list[str], asked: tuple[str, ...] = ("colours", "use")):
         """Profile's form, sent: everything in it but the styles is saved, and the page to go to next is given
-        back (profile_page saves the styles after it)."""
+        back (profile_page saves the styles after it). `asked`: which of profile.QUESTIONS besides the budget were in
+        front of him (none on the budget's own page, budget_page)."""
         # The model's choices (the Body tab) are sent with the same form, where the menu is shown. A save that changed
         # only them saves only them, as the model's own button did (person.py): the profile stays as it was, also
         # while it holds the example's values, and the message is said beside the model.
@@ -2205,7 +2261,7 @@ def create_app() -> Flask:
         # its field is empty until then).
         sent_budget = profile_mod.budget_sent(request.form)
         typed_budget = profile_mod.given_budget(sent_budget) is not None
-        profile_mod.answer("colours", "use", *(["budget"] if typed_budget else []))
+        profile_mod.answer(*asked, *(["budget"] if typed_budget else []))
         # A budget he had, its field emptied ("Other amount", with nothing in it): he has no budget now. The bar shows
         # his total, with nothing left or over, as before he gave one ("Best for budget" says it needs one).
         cleared = sent_budget is not None and not sent_budget.strip() and profile_mod.budget_known(current)
@@ -2377,7 +2433,7 @@ def create_app() -> Flask:
         """True while no real store's partner programme has accepted Stilsmith (partner_stores)."""
         return partner_stores() == []
 
-    app.jinja_env.globals.update(no_partners=no_partners, partner_stores=partner_stores)
+    app.jinja_env.globals.update(no_partners=no_partners, partner_stores=partner_stores, baskets=export.baskets)
 
     def back_to_tab():
         """Back to Profile, on the tab the form was sent from (app.js writes it in the form; without it, the first)."""

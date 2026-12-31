@@ -160,10 +160,11 @@ class ThePage(AppCase):
         for group in person.GROUPS:          # the model's choices are in the same form now
             self.assertIn(f'name="{group}"', about, group)
         for name in ("use", "shoes", "outerwear", "owned", "top_size", "shoe", "waist", "length", "height_cm",
-                     "weight_kg", "chest_cm", "waist_cm", "liked", "refused", "budget"):
+                     "weight_kg", "chest_cm", "waist_cm", "liked", "refused"):
             self.assertIn(f'name="{name}"', about, name)
-        self.assertEqual(re.findall(r"<button[^>]*>(Save[^<]*)</button>", page), ["Save profile"], "one Save button")
-        self.assertIn('<button class="btn" form="about-you">Save profile</button>', page, "Save sends the form")
+        self.assertEqual(re.findall(r"<button[^>]*>(Save[^<]*)</button>", page), ["Save"], "one Save button")
+        self.assertNotIn('name="budget"', page, "the budget has its own page (/budget)")
+        self.assertIn('<button class="btn" form="about-you">Save</button>', page, "Save sends the form")
         self.assertNotIn("/profile/model", page, "the model's own form is gone")
         self.assertIn('name="tab" value=""', about, "the form cannot say which tab it was sent from")
 
@@ -173,15 +174,14 @@ class ThePage(AppCase):
                             page, re.S)
         self.assertIsNotNone(tablist, "no tablist, or shown before the script makes it work")
         tabs = re.findall(r'<button type="button" role="tab" id="tab-(\w+)" aria-controls="([\w -]+)" '
-                          r'aria-selected="false" tabindex="-1">(\w+)</button>', tablist.group(1))
+                          r'aria-selected="false" tabindex="-1"><span>([\w ]+)</span><small>[^<]+</small></button>', tablist.group(1))
         self.assertEqual([(key, label) for key, _, label in tabs],
-                         [("you", "You"), ("body", "Body"), ("sizes", "Sizes"), ("colours", "Colours"), ("budget", "Budget"),
-                          ("stores", "Stores")])
+                         [("sizes", "Sizes"), ("style", "Style"), ("stores", "Stores"), ("model", "My model")])
         for key, controls, _ in tabs:
             for panel in controls.split():
                 self.assertRegex(page, rf'<section class="cc-panel[^"]*" id="{panel}" data-tab="{key}" aria-labelledby="tab-{key}">')
         # Where the old anchors lead: each inside its tab's panel.
-        for anchor, tab in (("sizes", "sizes"), ("budget", "budget"), ("model", "body"), ("colours-label", "colours"),
+        for anchor, tab in (("sizes", "sizes"), ("model", "model"), ("colours-label", "style"),
                             ("stores", "stores")):
             panel = page.rindex('class="cc-panel', 0, page.index(f'id="{anchor}"'))
             self.assertIn(f'data-tab="{tab}"', page[panel:panel + 120], anchor)
@@ -229,7 +229,7 @@ class Saving(AppCase):
 
     def model_part(self) -> str:
         page = self.client.get("/profile").data.decode()
-        return page[page.index('id="model"'):page.index('id="panel-sizes"')]
+        return page[page.index('id="model"'):page.index("</form>", page.index('id="model"'))]
 
     def test_a_new_model_alone_is_saved_as_the_models_own_button_did(self):
         before = profile_mod.load()
@@ -277,7 +277,7 @@ class Saving(AppCase):
 
     def test_back_to_the_tab_it_was_sent_from(self):
         self.client.post("/profile", data=self.form())
-        for tab, where in (("budget", "/profile#budget"), ("colours", "/profile#colours"), ("nowhere", "/profile"),
+        for tab, where in (("stores", "/profile#stores"), ("style", "/profile#style"), ("nowhere", "/profile"),
                            ("", "/profile")):
             saved = self.client.post("/profile", data=self.form(shoe=str(40 + len(tab)), tab=tab))   # (a size)
             self.assertTrue(saved.headers["Location"].endswith(where), (tab, saved.headers["Location"]))

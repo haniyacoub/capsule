@@ -3,6 +3,7 @@
 {% block summary %}{% endblock %}
 {% block notices %}{% endblock %}
 {% block main %}
+<p class="back"><a href="{{ url_for('profile_page') }}">Profile</a></p>
 <section class="card">
   <h1>Your account</h1>
   <p class="muted">Logged in as <b>{{ user.email }}</b>.</p>

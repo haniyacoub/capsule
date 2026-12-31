@@ -280,6 +280,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: v
 .pic .fb { display: none; }
 .pic.noimg { background: var(--sw); }
 .pic.noimg img { display: none; }
+/* The garment drawn in its colour (mockimg.py) in the photo's place. */
+.pic.drawn.noimg, .tile .pic.drawn.noimg { background: var(--photo) var(--drawing) center / contain no-repeat; }
+.pic.drawn.noimg .fb { color: #1b1b1a; }
 .pic.noimg .fb {
   position: absolute; inset: 0; display: flex; align-items: flex-start; padding: 8px;
   font-size: var(--t-s); line-height: var(--lh-s); color: var(--on);
@@ -600,6 +603,9 @@ main:has(> .flash ~ .flash, > .flash ~ .above-looks > .demo) .looks { --told: ca
 .collage.c2 { grid-template-columns: 1fr; }
 .collage.c3 .tile:first-child { grid-column: span 2; }   /* three pieces: the top across, trousers and shoes below */
 .collage.c5 .tile:first-child { grid-row: span 2; }      /* five: the coat gets a tall tile */
+/* The band across the top ("See it worn", and what is being drawn) has a strip of the box to itself, so it lies over
+   no piece: it hid the collar of every shirt. */
+.stage:has(.look-bar.band) .collage { padding-top: 60px; }
 .stage:has(.look-pic) .collage { visibility: hidden; }   /* under the AI picture: it keeps its room, so nothing moves */
 .tile { position: relative; display: block; min-height: 0; padding: 0; border: 0; background: var(--photo); cursor: pointer; text-decoration: none; }
 /* Focus on a tile: a dark ring with a white one inside it, drawn over the photo (the collage clips
@@ -1438,7 +1444,8 @@ details[open] > summary .edit { visibility: hidden; }
 }
 .cc-switch button[aria-pressed=true] { color: var(--ink); text-decoration: var(--on-line); text-underline-offset: var(--on-gap); }
 /* The tabs: plain words (the one open is ink and underlined), hidden until app.js makes them work. */
-.cc-tabs[hidden] { display: none; }
+.cc-tabs[hidden], .cc-back { display: none; }
+.cc-tabs small { color: var(--muted); font: var(--w-text) var(--t-s)/var(--lh-s) var(--font); }
 .cc-tabs button {
   display: inline-flex; align-items: center; flex: none; min-height: 44px; padding: 0;
   border: 0; background: none; color: var(--muted); font: var(--w-text) var(--t-s)/1 var(--font); white-space: nowrap; cursor: pointer;
@@ -1505,12 +1512,19 @@ details[open] > summary .edit { visibility: hidden; }
     justify-items: start; padding: 0; text-align: left;
   }
   .cc[data-tabs] .cc-words { padding: var(--s-1) var(--s-3) var(--s-2); }
-  .cc[data-tabs] .cc-tabs {             /* one row that scrolls sideways when the tabs are wider than the phone */
-    display: flex; gap: var(--s-4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
-    margin: 0 calc(-1 * var(--side-r)) var(--s-3) calc(-1 * var(--side-l)); padding: 6px var(--side-r) 6px var(--side-l);   /* 57px tall in all: the 57px below */
-    background: var(--bg); border-bottom: 1px solid var(--line);
+  /* The four sections as a menu; the one opened stands alone, with the way back over it (57px tall: the 57px below).
+     The figure shows only with My model, whose choices it takes. */
+  .cc[data-tabs] .cc-tabs { display: grid; border-top: 1px solid var(--line); }
+  .cc[data-tabs] .cc-tabs button { display: grid; gap: 2px; align-content: center; min-height: 68px; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); text-align: left; color: var(--ink); font-size: var(--t-l); white-space: normal; text-decoration: none; }
+  .cc[data-tabs][data-open] .cc-tabs, .cc[data-tabs]:not([data-open]) .cc-side { display: none; }
+  .cc[data-tabs]:not([data-open=model]) .cc-stage { display: none; }
+  .cc[data-tabs][data-open] .cc-back {
+    order: -1; display: flex; align-items: center; gap: var(--s-2); height: 57px; padding: 0 var(--side-r) 0 var(--side-l); margin: 0 calc(-1 * var(--side-r)) 0 calc(-1 * var(--side-l));
+    border: 0; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--ink); font: var(--w-text) var(--t-m)/1 var(--font); cursor: pointer;
   }
-  .cc-tabs::-webkit-scrollbar { display: none; }
+  main:has(> .cc[data-open]) > .cc-head, main:has(> .cc[data-open]) > .cc-account { display: none; }
+  .cc[data-tabs] .cc-side.card { padding: var(--s-4) 0; border: 0; background: none; }
+  .cc[data-tabs] .cc-save { margin-left: calc(-1 * var(--side-l)); margin-right: calc(-1 * var(--side-r)); }
   /* Save stays at the bottom of the screen, just above the tab bar, while the controls' card is under it. On the first
      screen, where the card starts low, Save rides on the card's top edge, under the tabs and never over them (and on a
      short phone below the tab bar until the page is scrolled): a tab chosen there brings the controls up (app.js 13a). */
@@ -1525,13 +1539,16 @@ details[open] > summary .edit { visibility: hidden; }
    colours did not fit), so there the page scrolls as a whole. app.js (13a) asks the same question. */
 @media (max-width: 759.98px) and (min-height: 600px) {
   .cc[data-tabs] .cc-stage { position: sticky; top: 0; z-index: 21; }
-  .cc[data-tabs] .cc-tabs { position: sticky; top: var(--cc-stage, max(240px, 40svh)); z-index: 21; }
+  .cc[data-tabs] .cc-back { position: sticky; top: 0; z-index: 22; }
+  .cc[data-open=model] .cc-stage { top: 57px; }
   body:has(.cc[data-tabs]):not(:has(#reel)) .summary { position: static; }
-  html:has(.cc[data-tabs]):not(:has(#reel)) { scroll-padding-top: calc(var(--cc-stage, max(240px, 40svh)) + 57px + var(--s-3)); }
+  /* (:not(:has(#reel)) is there to outweigh the budget bar's own rule above, which says the same.) */
+  html:has(.cc[data-open]):not(:has(#reel)) { scroll-padding-top: calc(57px + var(--s-3)); }
+  html:has(.cc[data-open=model]):not(:has(#reel)) { scroll-padding-top: calc(var(--cc-stage, max(240px, 40svh)) + 57px + var(--s-3)); }
   .cc[data-tabs] #sizes { scroll-margin-top: 0; }     /* the padding above already keeps it clear */
   /* Once the middle is at the top, the card reaches down to the tab bar, Save at its foot: so the page can always be
      scrolled that far, also on a tab with little in it (Budget), and the controls fill the screen under the tabs. */
-  .cc[data-tabs] .cc-side { min-height: calc(100svh - var(--cc-stage, max(240px, 40svh)) - 57px - var(--s-3) - 56px - env(safe-area-inset-bottom)); }
+  .cc[data-open=model] .cc-side { min-height: calc(100svh - var(--cc-stage, max(240px, 40svh)) - 57px - var(--s-3) - 56px - env(safe-area-inset-bottom)); }
 }
 @media (min-width: 760px) {
   .cc-stage { --fig-line: 1.15px; }
@@ -1543,6 +1560,7 @@ details[open] > summary .edit { visibility: hidden; }
     position: sticky; top: calc(var(--bar-h) + var(--s-4));
   }
   .cc[data-tabs] .cc-tabs button { width: 100%; justify-content: flex-start; }
+  .cc-tabs small { display: none; }
   .cc[data-tabs] .cc-stage {
     grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--bar-h) + var(--s-4));
     height: max(420px, min(720px, calc(100svh - var(--bar-h) - 240px)));    /* whole on the first screen, under the title */
@@ -1572,11 +1590,6 @@ details[open] > summary .edit { visibility: hidden; }
 .store-empty { display: grid; margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--line); }
 .store-empty-head { margin: 0 0 var(--s-1); color: var(--muted); font-size: var(--t-s); line-height: var(--lh-s); }
 .store-said { margin: 0; }
-/* With the Stores tab there are six tabs: on a phone up to 419px wide their words stand 12px apart instead of 16, so
-   that all six fit a 390px phone and the last one still shows on a 360px one (the row scrolls sideways). */
-@media (max-width: 419.98px) {
-  .cc[data-tabs] .cc-tabs { gap: var(--s-3); }
-}
 
 /* ── The budget, chosen among five (Profile's Budget tab, the welcome's step 2: _macros.html, budget_pick) ─── */
 /* A row to choose for each budget, 48px tall with a hairline between rows, as the Stores tab's: its name and amount,
@@ -1604,8 +1617,44 @@ details[open] > summary .edit { visibility: hidden; }
 /* ── Public pages and accounts (production) ──────────────────────────────── */
 /* "Account", at the header's end: 44px tall to a finger; on a phone 5px of that reach past the header above and
    below, so the header is no taller for it. */
-.account-link { display: inline-flex; align-items: center; min-height: 44px; margin: -5px 0; font-size: var(--t-s); color: var(--muted); text-decoration: none; padding: 0 2px; }
-.account-link.on { color: var(--ink); text-decoration: var(--on-line); text-underline-offset: var(--on-gap); }
+.cc-account { margin: var(--s-6) 0 0; }
+.cc-account a { display: grid; gap: 2px; align-content: center; min-height: 56px; text-decoration: none; }
+.cc-account span { text-decoration: underline; text-underline-offset: 3px; }
+.cc-account small { color: var(--muted); font-size: var(--t-s); line-height: var(--lh-s); }
+/* The budget in the header, on Outfits on a phone, where the budget bar gives its room to the picture. */
+.top-budget { display: none; }
+@media (max-width: 759.98px) {
+  body:has(#reel) .top-budget { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -5px 0; font-size: var(--t-s); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; text-underline-offset: 3px; }
+  .top-budget b { color: var(--ink); font-weight: var(--w-strong); }
+}
+/* The budget's own page. */
+.budget-form { max-width: var(--form-w); }
+.budget-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
+.back { margin: 0 0 var(--s-2); font-size: var(--t-s); }
+.back a { display: inline-flex; align-items: center; min-height: 44px; }
+.sent summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); font-size: var(--t-s); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+/* ── My wardrobe: his outfits first, in a row that scrolls sideways, then the pieces store by store ── */
+.basket { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.basket small { color: var(--muted); font-size: inherit; font-weight: var(--w-text); }
+.basket b { font-weight: var(--w-strong); font-variant-numeric: tabular-nums; }
+.basket > a { font-size: var(--t-s); font-weight: var(--w-text); }
+.mine { margin-bottom: var(--s-5); }
+.mine-row { display: flex; gap: var(--s-3); margin: 0 calc(-1 * var(--side-r)) 0 calc(-1 * var(--side-l)); padding: 0 var(--side-r) var(--s-2) var(--side-l); list-style: none; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: var(--side-l); }
+.mine-card { flex: 0 0 min(56vw, 230px); scroll-snap-align: start; }
+.mine-card > a { display: grid; gap: var(--s-2); text-decoration: none; }
+.mine-pic { position: relative; display: block; overflow: hidden; aspect-ratio: 2 / 3; background: var(--photo); }
+.mine-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mine-pic .collage { height: 100%; }
+.mine-pic .tile { cursor: inherit; }
+.mine-wait { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 36px; background: rgba(255, 255, 255, .92); color: #1b1b1a; font-size: var(--t-s); }
+.mine-text { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--t-s); line-height: var(--lh-s); }
+.mine-text b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pieces-head { scroll-margin-top: calc(var(--bar-h, 0px) + var(--s-3)); }
+.adjust { margin-bottom: var(--s-4); }
+.adjust > summary { list-style: none; width: max-content; }
+.adjust > summary::-webkit-details-marker { display: none; }
+.adjust[open] > summary { margin-bottom: var(--s-3); }
+.slot > .buy-go { grid-column: 1 / -1; margin-bottom: var(--s-3); }
 .public-nav { display: flex; gap: 8px; }
 .public-nav .btn { white-space: nowrap; }
 /* The wide wordmark, "Log in" and "Create account" fit on one line each on a phone narrower than 390px only with
@@ -1945,8 +1994,7 @@ details[open] > summary .edit { visibility: hidden; }
   html { scroll-padding-bottom: 0; }            /* no tab bar at the bottom */
   .tabs { position: static; display: flex; gap: var(--s-5); background: none; border: 0; padding: 0; }
   .tabs a { min-height: 44px; }                 /* plain words; the one you are on is ink and underlined (see .tabs a.on) */
-  .tabs a:hover, .account-link:hover { color: var(--ink); }
-  .account-link { margin: 0; }
+  .tabs a:hover { color: var(--ink); }
   .tabs a:focus-visible { outline-offset: 2px; }
   /* The budget bar: Total, Budget and Left, each figure under its label, then the progress line and the pieces to buy. */
   :root { --bar-h: 90px; }

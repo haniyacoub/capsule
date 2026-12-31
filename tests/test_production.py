@@ -589,18 +589,19 @@ class OutfitsIsHome(ProductionCase):
         return [(name, href, 'aria-current="page"' in more)
                 for href, more, name in re.findall(r'<a href="([^"]*)"([^>]*)>([^<]*)</a>', nav)]
 
-    def test_four_plain_tabs_with_the_outfits_first(self):
+    def test_three_plain_tabs_with_the_outfits_first(self):
         ada = self.member("ada@example.com")
-        tabs = [("Outfits", "/outfits"), ("Wardrobe", "/"), ("Shopping", "/list"), ("Profile", "/profile")]
+        tabs = [("Outfits", "/outfits"), ("My wardrobe", "/"), ("Profile", "/profile")]
         # The plan and a piece's page belong to the Wardrobe, so its tab stays lit there.
-        for url, lit in (("/outfits", "Outfits"), ("/", "Wardrobe"), ("/slots", "Wardrobe"), ("/slot/white-tee", "Wardrobe"),
-                         ("/list", "Shopping"), ("/profile", "Profile")):
+        for url, lit in (("/outfits", "Outfits"), ("/", "My wardrobe"), ("/slots", "My wardrobe"),
+                         ("/slot/white-tee", "My wardrobe"), ("/list", "My wardrobe"), ("/budget", "Outfits"),
+                         ("/profile", "Profile"), ("/account", "Profile")):
             shown = self.tabs(ada.get(url).data.decode())
             self.assertEqual([(name, href) for name, href, _ in shown], tabs, url)
             self.assertEqual([name for name, _, on in shown if on], [lit], url)
-        account = ada.get("/account").data.decode()
-        self.assertEqual([name for name, _, on in self.tabs(account) if on], [], "no tab is lit on Account")
-        self.assertRegex(account, r'<a class="account-link on" [^>]*aria-current="page"[^>]*>Account</a>')
+        self.assertRegex(ada.get("/profile").data.decode(), r'<p class="cc-account"><a href="/account"><span>Account</span>',
+                         "the account is at Profile's foot")
+        self.assertNotIn('href="/account"', ada.get("/").data.decode(), "and not in the header beside Profile")
 
     def test_the_wordmark_leads_home(self):
         visitor = self.app.test_client()
@@ -612,8 +613,8 @@ class OutfitsIsHome(ProductionCase):
 
     def test_one_main_heading_on_every_main_page(self):
         ada = self.member("ada@example.com")
-        for url, heading in (("/outfits", "Outfits"), ("/", "Your wardrobe"), ("/list", "Shopping list"),
-                             ("/slots", "Your plan"), ("/profile", "About you"), ("/account", "Your account")):
+        for url, heading in (("/outfits", "Outfits"), ("/", "My wardrobe"), ("/list", "Shopping list"),
+                             ("/slots", "Your plan"), ("/profile", "Profile"), ("/budget", "Your budget"), ("/account", "Your account")):
             self.assertEqual(re.findall(r"<h1[^>]*>([^<]*)</h1>", ada.get(url).data.decode()), [heading], url)
         plan = ada.get("/slots").data.decode()
         self.assertIn("<title>Your plan · Stilsmith</title>", plan)
@@ -624,12 +625,11 @@ class OutfitsIsHome(ProductionCase):
         with db.as_user(self.user_id("ada@example.com")):
             pieces = sum(s["qty"] for s in db.list_slots())     # a white tee ×2 is two pieces, as in the bar
             having.the_whole_plan()         # every piece of the plan is in her wardrobe
-        self.assertIn(f'{pieces} pieces in your wardrobe · {pieces} in the plan your outfits are made from · '
-                      '<a href="/slots">Edit the plan</a>', ada.get("/").data.decode())
+        self.assertIn(f'Your outfits are made from a plan of {pieces} pieces. <a href="/slots">Edit the plan</a>', ada.get("/").data.decode())
         with db.as_user(self.user_id("ada@example.com")):
             db.replace_slots([])
         empty = ada.get("/").data.decode()
-        self.assertIn('The plan your outfits are made from: <a href="/slots">Edit the plan</a>', empty)
+        self.assertIn('<a href="/slots">Edit the plan</a>', empty)
         self.assertNotIn("in your plan ·", empty)
         for gone in self.GONE:
             self.assertNotIn(gone, empty)
@@ -703,7 +703,7 @@ class StartsWithAWelcome(ProductionCase):
         self.assertNotIn("Starter outfits", page)
         self.assertNotIn('class="starter"', page)
         bar = re.search(r'<section id="summary".*?</section>', page, re.S).group(0)
-        self.assertEqual(words(bar), "Your wardrobe: nothing yet . Add the outfits you like, and their pieces are counted here .")
+        self.assertEqual(words(bar), "Your wardrobe: nothing yet . Add the outfits you like, and their pieces are counted here . Set a budget")
         self.assertNotIn("Over", bar)
         self.assertNotIn("1,500", bar, "the budget every account starts with is not his: it is not shown as one")
         for url in ("/", "/list", "/profile"):
@@ -740,7 +740,7 @@ class StartsWithAWelcome(ProductionCase):
         with db.as_user(self.user_id("ada@example.com")):
             having.the_whole_plan(budget=False)
         page = ada.get("/outfits").data.decode()
-        self.assertIn(f"of </span><a href=\"/profile#budget\" title=\"Change your budget\"><b>{eur(900)}</b>", page)
+        self.assertIn(f"of </span><a href=\"/budget\" title=\"Change your budget\"><b>{eur(900)}</b>", page)
         self.assertEqual(self.example_notes(ada.get("/profile").data.decode()), [], "no note about example values left")
 
     def test_a_new_accounts_profile_says_plainly_what_he_has_not_given_and_has_no_box_of_example_values(self):
@@ -751,11 +751,10 @@ class StartsWithAWelcome(ProductionCase):
         said = [words(p) for p in re.findall(r'<p class="muted small not-given"[^>]*>.*?</p>', page, re.S)]
         self.assertEqual(said, [
             "You have not given your sizes yet. These are the sizes we start with; change them to yours and save.",
-            "You have not chosen colours yet. Until you do, your outfits start from navy, grey, white, olive.",
-            "You have not set a budget yet. Until you do, a plan made from your profile is sized for 300 €. With a "
-            "budget, the bar at the top counts the pieces of the outfits you said yes to against it, and an outfit "
-            "that would take you over it says so before you add it."])
-        budget = re.search(r'<input [^>]*name="budget"[^>]*>', page).group(0)
+            "You have not chosen colours yet. Until you do, your outfits start from navy, grey, white, olive."])
+        ask = ada.get("/budget").data.decode()
+        self.assertIn("You have not set one yet. Until you do, your outfits are planned for 300", words(ask))
+        budget = re.search(r'<input [^>]*name="budget"[^>]*>', ask).group(0)
         self.assertIn('value=""', budget, "the budget field is empty until he gives one")
         # "These are my sizes" on Buy this outfit or the shopping list: the line about the sizes goes.
         self.post(ada, "/profile/sizes-ok")
@@ -766,6 +765,7 @@ class StartsWithAWelcome(ProductionCase):
         self.post(ada, "/profile", **{**self.EXAMPLE_FORM, "budget": "900"})
         page = ada.get("/profile").data.decode()
         self.assertEqual(re.findall(r'class="muted small not-given"', page), [])
+        page = ada.get("/budget").data.decode()
         self.assertIn('value="900"', re.search(r'<input [^>]*name="budget"[^>]*>', page).group(0))
 
     def test_a_plan_edited_by_hand_is_kept_by_a_save_of_the_profile(self):
@@ -1877,7 +1877,7 @@ class LocalModeStillWorks(unittest.TestCase):
         client.post("/profile/model", data={"build": "athletic"})
         profile = client.get("/profile").data.decode()
         self.assertRegex(profile, r'Model saved\.[^<]* <a href="/outfits">See your outfits</a></p>')
-        self.assertEqual(re.findall(r"<h1[^>]*>([^<]*)</h1>", profile), ["About you"], "'Your model' is a section of it")
+        self.assertEqual(re.findall(r"<h1[^>]*>([^<]*)</h1>", profile), ["Profile"], "'Your model' is a section of it")
 
     def test_a_database_from_before_accounts_is_carried_over(self):
         paths.DATA_DIR.mkdir(parents=True, exist_ok=True)

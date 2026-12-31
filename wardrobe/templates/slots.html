@@ -34,7 +34,7 @@
      from that the pieces of his wardrobe "Start over" would keep; and the kinds that wait, with the budget each joins
      at. A budget he has not given is said to be one until he does. #}
   {% set n = plan.pieces ~ (' piece' if plan.pieces == 1 else ' pieces') %}
-  {% set for_budget %}{{ plan.budget|eur }}{% if not plan.known %} until you <a href="{{ url_for('profile_page') }}#budget">set your budget</a>{% endif %}{% endset %}
+  {% set for_budget %}{{ plan.budget|eur }}{% if not plan.known %} until you <a href="{{ url_for('budget_page') }}">set your budget</a>{% endif %}{% endset %}
   <p class="muted small" id="plan-for">{% if plan.as_planned %}Planned for {{ plan.words }}, for {{ for_budget }}: {{ n }}.
     {%- if plan.kept %} Besides them, {{ plan.kept }} {{ 'piece' if plan.kept == 1 else 'pieces' }} of your wardrobe {{ 'stays' if plan.kept == 1 else 'stay' }} from your plan before.{% endif %}
     {%- else %}From your profile as it is now ({{ plan.words }}, {{ for_budget }}), your plan would have {{ n }}.

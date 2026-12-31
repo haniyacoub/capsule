@@ -125,7 +125,7 @@ class BeforeAnyYes(YesCase):
         self.assertTrue(w.slots, "the plan has pieces: outfits are made from them")
         self.assertEqual((w.mine.slots, w.mine.total, w.n_outfits), ([], 0, 0))
         wardrobe = self.page("/")
-        self.assertIn("Your wardrobe is empty. It holds the pieces of the outfits you say yes to.", read(wardrobe))
+        self.assertIn("Your wardrobe is empty. It holds the outfits you add, and the pieces to buy for them.", read(wardrobe))
         self.assertIn('<a class="btn" href="/outfits">See the outfits</a>', wardrobe)
         self.assertNotIn('class="slot ', wardrobe, "no card of a piece he did not say yes to")
         self.assertNotIn("€", read(wardrobe), "no figure that reads as a price or a total of his")
@@ -644,7 +644,8 @@ class TakingAnOutfitOut(YesCase):
         wardrobe = self.page("/")
         bar = read(re.search(r'<section id="summary".*?</section>', wardrobe, re.S).group(0))
         self.assertIn("· 2 outfits", bar)
-        self.assertIn('<a href="/outfits?occasion=saved">2 outfits</a> you said yes to', wardrobe)
+        self.assertIn("Your outfits 2", read(wardrobe))
+        self.assertEqual(wardrobe.count('class="mine-card"'), 2)
         self.assertIn("In 2 of your outfits", read(wardrobe))
 
     def test_taken_out_among_the_outfits_on_offer_it_is_on_offer_again_and_says_what_went(self):
@@ -1141,10 +1142,10 @@ class TheBudget(YesCase):
         bar = re.search(r'<section id="summary".*?</section>', self.page("/"), re.S).group(0)
         self.assertNotIn("over", bar)
         self.assertEqual(re.findall(r'<span class="lbl">(.*?)</span>', bar), ["Total", "Budget"])
-        self.assertIn('<a href="/profile#budget">Set a budget</a>', bar)
+        self.assertIn('<a href="/budget">Set a budget</a>', bar)
         self.assertNotIn(plain(eur(w.budget)), read(bar), "the budget every account starts with is not shown as his")
         self.assertNotIn("over your budget", self.page("/outfits"))
-        self.assertIn('<a href="/profile#budget">Set a budget</a>', self.page("/list"))
+        self.assertIn('<a href="/budget">Set a budget</a>', self.page("/list"))
 
     def test_the_bar_counts_his_wardrobe_against_his_budget(self):
         self.set_mode("cheapest")       # a price level: its products do not depend on the budget given below
@@ -1701,15 +1702,15 @@ class TheWelcome(ProductionCase):
                 "liked": "navy, white", "refused": "", "use": "both", "shoes": "on", "outerwear": "on", "owned": ""}
         self.post(ada, "/profile", **form, budget="900")
         # (The field is the one "Other amount" opens, among the budget's five choices.)
-        self.assertIn("To have no budget, choose “Other amount”, empty its field and save.",
-                      read(ada.get("/profile").data.decode()))
+        self.assertIn("To have no budget, choose “Other amount” and empty its field.",
+                      read(ada.get("/budget").data.decode()))
         saved = self.post(ada, "/profile", **form, budget="")
         self.assertNotIn("budget", self.answered())
         with db.as_user(self.user_id("ada@example.com")):
             self.assertFalse(selection.build().budget_known)
         self.assertIn("Budget cleared. The bar at the top now shows what your wardrobe costs, without a budget.",
                       read(ada.get(saved.headers["Location"]).data.decode()))
-        self.assertIn('id="budget" name="budget" min="0" inputmode="numeric" value=""', ada.get("/profile").data.decode())
+        self.assertIn('id="budget" name="budget" min="0" inputmode="numeric" value=""', ada.get("/budget").data.decode())
         # Saved again with the field still empty: nothing to clear, nothing said.
         again = self.post(ada, "/profile", **form, budget="")
         self.assertNotIn("Budget cleared", read(ada.get(again.headers["Location"]).data.decode()))

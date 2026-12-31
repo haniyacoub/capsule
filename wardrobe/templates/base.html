@@ -44,8 +44,10 @@
       <a href="{{ url_for(endpoint) }}"{% if tab == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
-    {% if production and user %}
-    <a class="account-link{% if tab == 'account' %} on{% endif %}" href="{{ url_for('auth.account') }}"{% if tab == 'account' %} aria-current="page"{% endif %}>Account</a>
+    {# Outfits on a phone has no budget bar (the picture is the screen: app.css): there the header says the budget, and
+       a tap changes it. The account is at the foot of Profile. #}
+    {% if tab == 'outfits' and w is defined %}
+    <a class="top-budget" href="{{ url_for('budget_page') }}" aria-label="{{ 'Change your budget' if w.budget_known else 'Set a budget' }}{% if w.budget_known %}: {{ w.budget|eur }}, of which {{ w.mine.total|eur }} is in your wardrobe{% endif %}">{% if w.budget_known %}{% if w.mine.slots %}<b>{{ w.mine.total|eur }}</b> of {% else %}Budget {% endif %}<b>{{ w.budget|eur }}</b>{% else %}Set a budget{% endif %}</a>
     {% endif %}
     {% endblock %}
   </header>
