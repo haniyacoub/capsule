@@ -221,6 +221,9 @@ heard: list[str] = []           # every address the server was asked for, in ord
 PASSWORD = "only for this check 123"
 # Nothing that moves with an end of its own is still moving (see motion_ended() in run).
 
+# On a phone an outfit's pieces go from their large tiles into the row of small ones under its name when the picture
+# arrives (app.css). A layout shift in which nothing but those tiles moved is that; any other counts as a jump.
+JUMP = "(e => e.sources.length && e.sources.every(s => s.node && (s.node.closest ? s.node : s.node.parentElement).closest('.collage')) ? 0 : e.value)"
 # Everything that moves on a page, written down as it starts (motion_quick_and_still): what moved, on what, how long it
 # takes from the moment it starts (its delay and all its runs), whether it loops (a spinner, the light over something
 # loading) or follows a scroll (the outfit row) rather than a clock; whether the page arrived with a view transition
@@ -245,9 +248,9 @@ MOTION_RECORDER = """(() => {
     if (e.viewTransition) e.viewTransition.ready.then(() => { window.change.types = [...e.viewTransition.types];
                                                                window.change.ready = true; write(); }, () => {});
   });
-  new PerformanceObserver((list) => list.getEntries().forEach((e) => { window.jumps += e.value; }))
+  new PerformanceObserver((list) => list.getEntries().forEach((e) => { window.jumps += JUMP(e); }))
     .observe({type: 'layout-shift', buffered: true});
-})();"""
+})();""".replace("JUMP", JUMP)
 # Every frame of an outfit's picture box from now on: the picture in it shown before its file has arrived (a picture
 # that builds up in front of you), or the box showing neither the picture nor the pieces' photos (a blank box).
 PICTURE_FRAMES = """s => { window.frames = []; const stage = document.querySelector(s + ' .stage');
@@ -260,6 +263,9 @@ PICTURE_FRAMES = """s => { window.frames = []; const stage = document.querySelec
     if (!pic || window.frames.length < 120) requestAnimationFrame(look);
   };
   requestAnimationFrame(look); }"""
+# What must stay exactly where it is meanwhile: everything around the picture that he reads or taps.
+AROUND = """s => Object.fromEntries(['header.top', s + ' .about-head h2', s + ' .board-cost', '.toolbar', s + ' .look-line', '#dock', '#dock .btn.yes', 'nav.tabs']
+    .map(q => { const b = document.querySelector(q).getBoundingClientRect(); return [q, [Math.round(b.left), Math.round(b.top), Math.round(b.bottom)]]; }))"""
 STILL = """() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline)
                                                   || a.effect.getComputedTiming().iterations === Infinity)"""
 # Every time a page reaches for what it could keep on the device (its storage, its cookies from a script, its
@@ -1244,7 +1250,8 @@ def run(base: str) -> None:
         def a_picture_arrives_on_a_phone_without_a_jump():
             # On a phone (390 x 844), an outfit whose picture is not drawn yet. While it is drawn, what is going on is
             # said on the first screen, inside the picture's box; when it arrives it carries the words 'AI picture' on
-            # itself, on the first screen too, and nothing on the page jumps: the layout shift browsers measure
+            # itself, on the first screen too, and nothing on the page jumps but the outfit's own
+            # pieces, into their row under its name: the layout shift browsers measure
             # (CLS) stays at most 0.05. The first outfit's picture is then fetched before anything else on the page.
             context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             other = context.new_page()
@@ -1264,15 +1271,18 @@ def run(base: str) -> None:
             # Invented products here, so the page opens with the "Demo data" notice that customers never see.
             other.evaluate("() => document.querySelectorAll('main .demo').forEach(notice => notice.remove())")
             other.evaluate("""() => { window.jumps = 0; new PerformanceObserver(list => list.getEntries()
-                .forEach(e => { if (!e.hadRecentInput) window.jumps += e.value; })).observe({type: 'layout-shift'}); }""")
+                .forEach(e => { if (!e.hadRecentInput) window.jumps += JUMP(e); })).observe({type: 'layout-shift'}); }""".replace("JUMP", JUMP))
             other.wait_for_selector(f"{first} .look-bar.wait")
             tabs = other.evaluate("() => document.querySelector('nav.tabs').getBoundingClientRect().top")
             status = drawing_status(other)
             assert status["words"] and status["inside"] and 0 <= status["top"] and status["bottom"] <= tabs, \
                 f"at 390 x 844 the drawing status is not on the first screen inside the picture's box: {status}"
+            around = other.evaluate(AROUND, first)
             other.wait_for_selector(f"{first} .look-pic img")
             other.wait_for_function("s => document.querySelector(s).complete", arg=f"{first} .look-pic img")
             other.wait_for_timeout(500)                 # the picture fades in
+            assert other.evaluate(AROUND, first) == around, \
+                f"what stands around the picture moved when it arrived: {around} became {other.evaluate(AROUND, first)}"
             label = labelled(other, "390 x 844")
             assert label["bottom"] <= tabs, f"at 390 x 844 the label 'AI picture' ends at {label['bottom']:.0f}px, under the tab bar"
             jumps = other.evaluate("() => window.jumps")
