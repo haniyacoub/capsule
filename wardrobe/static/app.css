@@ -632,6 +632,8 @@ main:has(> .flash ~ .flash, > .flash ~ .above-looks > .demo) .looks { --told: ca
 .tile .pic { flex: 1 1 0; width: 100%; height: auto; min-height: 0; background: none; border-radius: 0; }
 .tile .pic.noimg { background: var(--sw); }
 .tile .pic::after { display: none; }
+.tile .pic .fb { display: none; }          /* the caption under it names the piece */
+.tile .pic.drawn.noimg { background-color: #fff; }
 .tile .pic img { object-fit: contain; object-position: center; }   /* the whole product, never cropped */
 /* Fixed colours, as the tile is white in dark mode too: 17:1, and the store 5.9:1. */
 .tile .cap { flex: none; display: grid; margin-top: var(--s-1); color: #1b1b1a; font-size: var(--t-xs); line-height: var(--lh-s); }
