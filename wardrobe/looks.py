@@ -14,8 +14,8 @@ background while the page asks every few seconds whether it is done.
 
 Each outfit has up to six pictures. The first is the front picture: the man
 standing, facing the camera, on a white studio background, drawn from the
-words. It is the one drawn first ("See it worn", or by itself with auto in
-config/looks.toml) and the one the dots sit on. The other
+words. It is the one drawn first ("See it worn", or by itself with auto or
+by_itself_per_day in config/looks.toml) and the one the dots sit on. The other
 five (two more poses in the studio, three surroundings: [poses] and [scenes]
 in config/looks.toml) are drawn only when the customer taps "More photos", and
 they are made FROM the front picture: that picture is sent to the image service
@@ -40,6 +40,7 @@ import time
 import traceback
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -116,8 +117,9 @@ def _check(data: dict) -> None:
         raise ConfigError("pictures.more_only_on_yes must be true or false")
     if not isinstance(pictures.get("on_yes", False), bool):     # (missing: false, app.draw_on_yes)
         raise ConfigError("pictures.on_yes must be true or false")
-    if not isinstance(pictures.get("first", False), bool):      # (missing: false, app.first_by_itself)
-        raise ConfigError("pictures.first must be true or false")
+    most = pictures.get("by_itself_per_day", 0)                  # (missing: none, by_itself_left)
+    if isinstance(most, bool) or not isinstance(most, int) or most < 0:
+        raise ConfigError("pictures.by_itself_per_day must be a whole number, 0 or more")
     for name in ("per_day", "per_customer_per_day"):
         value = pictures.get(name)
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -511,10 +513,10 @@ def redraw_words(photos: list[Photo] | None, offered: bool = True) -> tuple[str,
 
 
 # ── "More photos" and "See it move": only on the outfits he said yes to ─────────
-# The front picture can be drawn of any outfit ("See it worn"; with auto, by itself); the pictures made from it
-# ("More photos", a pose or a surrounding) and the videos ("See it move", videos.py) cost more and are offered only
-# on an outfit in his wardrobe (config/looks.toml, more_only_on_yes). Which outfit that is, the app knows
-# (app.more_offered); here is who is not held to it, and what is said.
+# The front picture can be drawn of any outfit ("See it worn"; with auto or by_itself_per_day, by itself); the
+# pictures made from it ("More photos", a pose or a surrounding) and the videos ("See it move", videos.py) cost more
+# and are offered only on an outfit in his wardrobe (config/looks.toml, more_only_on_yes). Which outfit that is, the
+# app knows (app.more_offered); here is who is not held to it, and what is said.
 
 NOT_YET_SHORT = "Add it to your wardrobe for more photos and a video."      # under the picture, where they were
 NOT_YET_NO_VIDEO = "Add it to your wardrobe for more photos."               # … when videos are off
@@ -583,6 +585,23 @@ def left() -> int:
     return max(0, room)
 
 
+def _today_began() -> float:
+    """When today began by this server's clock: the day of by_itself_per_day, which starts afresh each morning
+    (and not 24 hours after each picture, as the allowances do: he would find fewer drawn each evening)."""
+    return datetime.combine(date.today(), datetime.min.time()).timestamp()
+
+
+def by_itself_left() -> int:
+    """How many more outfits may be drawn for the signed-in customer today without a tap, as he looks at them
+    (pictures.by_itself_per_day in config/looks.toml): never more than the pictures he has left at all (left).
+    The page marks its outfits by this (app.draws_by_itself); the count itself is kept where a picture is started
+    (request), so a page left open, or two of them, cannot have more drawn."""
+    most = load_rules()["pictures"].get("by_itself_per_day", 0)
+    if not most:
+        return 0
+    return max(0, min(left(), most - db.looks_by_themselves(_today_began())))
+
+
 NEARLY = 5      # pictures left today at or under which the day's allowance is said (review N14)
 
 
@@ -646,10 +665,13 @@ NONE_LEFT = "No pictures left today: more tomorrow"
 USED_UP = {
     "mine": "That's your {pictures} for today. More tomorrow.",     # "30 pictures": per_customer_per_day in config/looks.toml
     "all": "Today's pictures are used up.",
+    # (by_itself_per_day: the page that asked by itself is answered with nothing, so nobody reads this.)
+    "itself": "No more outfits are drawn by themselves today: press “See it worn”.",
 }
 
 
-def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: bool = True) -> Look | None:
+def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: bool = True,
+            by_itself: bool = False) -> Look | None:
     """Start drawing one picture of an outfit, or say where that picture stands. None while AI pictures are off.
 
     `shot`: the front picture, or the name of one made from it ([poses], [scenes]). One of those needs the front
@@ -659,7 +681,11 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: b
     (unless `again` asks for a new version), and one being drawn is left alone.
     Each of an outfit's pictures is one picture of the day's allowance.
     `asked`: he pressed for it. A picture drawn by itself (because he added the outfit, app.draw_on_yes, or because
-    it is the first he sees, app.first_by_itself) is not counted as one he asked for (trial.py).
+    he is looking at it, app.drawn_by_itself) is not counted as one he asked for (trial.py).
+    `by_itself`: it is drawn because he is looking at the outfit, and he has only so many of those a day
+    (pictures.by_itself_per_day): with today's used up it is refused like any picture over a limit, and one that
+    is started is counted among them. Whether one was started is decided here, with the day's other limits, in one
+    step (db.take_look_ticket): a picture that is there or under way uses none up.
     """
     chosen = service()
     if chosen is None:
@@ -699,9 +725,10 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: b
         return refused(waiting, "failed")
     now, limits = time.time(), rules["pictures"]
     ticket, used_up = db.take_look_ticket(now - 24 * 3600, limits["per_day"],
-                                          limits["per_customer_per_day"] if settings.PRODUCTION else None)
+                                          limits["per_customer_per_day"] if settings.PRODUCTION else None,
+                                          (_today_began(), limits.get("by_itself_per_day", 0)) if by_itself else None)
     if not ticket:
-        hint = "" if settings.PRODUCTION or used_up == "mine" else " The limit is per_day in config/looks.toml."
+        hint = "" if settings.PRODUCTION or used_up != "all" else " The limit is per_day in config/looks.toml."
         allowance = limits["per_customer_per_day"]
         said = USED_UP[used_up].format(pictures="picture" if allowance == 1 else f"{allowance} pictures")
         return refused(said + hint, "limit")

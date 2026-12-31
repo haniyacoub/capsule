@@ -350,7 +350,26 @@ if (reel) {
 
   // 7. AI pictures: an outfit that stays on screen for a moment has its picture drawn,
   //    by pressing its "See it worn" button for you. The page marks those buttons only
-  //    when config/looks.toml says so (pictures.auto; pictures.first, for the first outfit alone).
+  //    when config/looks.toml says so (pictures.auto; pictures.by_itself_per_day, while today's last). With
+  //    the second, the outfit after it is asked for as well (data-auto-look="ahead"), so that its picture is
+  //    likely there when you move on. The server decides each time: once it answers that nothing more is drawn
+  //    by itself (204), the page stops asking, and "See it worn" is pressed by hand as before.
+  const press = (slide) => {
+    const ask = slide.querySelector('[data-auto-look]');
+    if (!ask) return;
+    ask.removeAttribute('data-auto-look');
+    const mark = ask.querySelector('[name=by_itself]');      // sent now, and not with a tap that comes later
+    if (mark) {
+      mark.disabled = false;
+      ask.addEventListener('htmx:afterRequest', (e) => {
+        mark.disabled = true;
+        if (e.detail.xhr && e.detail.xhr.status === 204) {
+          reel.querySelectorAll('[data-auto-look]').forEach((one) => one.removeAttribute('data-auto-look'));
+        }
+      }, { once: true });
+    }
+    htmx.trigger(ask, 'draw');
+  };
   const watcher = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       const slide = entry.target;
@@ -365,16 +384,11 @@ if (reel) {
           slide.lookTimer = setTimeout(draw, 1200);
           return;
         }
-        const ask = slide.querySelector('[data-auto-look]');
-        if (ask) {
-          ask.removeAttribute('data-auto-look');
-          const mark = ask.querySelector('[name=by_itself]');      // sent now, and not with a tap that comes later
-          if (mark) {
-            mark.disabled = false;
-            ask.addEventListener('htmx:afterRequest', () => { mark.disabled = true; }, { once: true });
-          }
-          htmx.trigger(ask, 'draw');
-        }
+        press(slide);
+        // … and the outfit after it, where the page marked it so: also when this one has its picture already, so
+        // that he is always one ahead.
+        const next = slide.nextElementSibling;
+        if (next && next.querySelector('[data-auto-look="ahead"]')) press(next);
       };
       slide.lookTimer = setTimeout(draw, 1200);
     });

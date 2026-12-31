@@ -1,9 +1,11 @@
 {# The AI picture of one outfit, in whichever state it is. HTMX swaps this in
    place: the button asks for the picture, and the drawing state asks every few
    seconds whether it is done. `key` is the outfit's fingerprint, `look` its
-   picture (or nothing yet). With `auto` (or `auto_first`, for the page's
-   first outfit), app.js presses "See it worn" by itself once the outfit has been on screen for a moment, and says
-   so to the server (by_itself). `first`: the first outfit on
+   picture (or nothing yet). With `auto` (every outfit looked at) or `auto_today` (while today's pictures of that
+   kind last: config/looks.toml, by_itself_per_day), app.js presses "See it worn" by itself once the outfit has
+   been on screen for a moment, and says so to the server (by_itself), which decides again (app.drawn_by_itself).
+   With `auto_today` it presses for the outfit after it as well (data-auto-look="ahead"), so that it is likely
+   there when he moves on. `first`: the first outfit on
    the page, whose picture is fetched before anything else.
 
    Nothing under the picture moves when the state changes: what is being done
@@ -84,7 +86,7 @@
 <div class="look-ask-at" id="ask-at-{{ key }}">{% if ask %}{% include "_look_ask.html" %}{% endif %}</div>
 {{ shot_row }}
 {% else %}
-<form class="look-bar band ask" method="post" action="{{ url_for('outfits_look') }}" hx-post="{{ url_for('outfits_look') }}" hx-trigger="submit, draw" hx-sync="closest .look:abort"{% set by_itself = not look and shot == 'front' and (auto or (first and auto_first)) %}{% if by_itself %} data-auto-look{% endif %}>{{ csrf_field() }}
+<form class="look-bar band ask" method="post" action="{{ url_for('outfits_look') }}" hx-post="{{ url_for('outfits_look') }}" hx-trigger="submit, draw" hx-sync="closest .look:abort"{% set by_itself = not look and shot == 'front' and (auto or auto_today) %}{% if by_itself %} data-auto-look{{ '' if auto else '="ahead"'|safe }}{% endif %}>{{ csrf_field() }}
   <input type="hidden" name="key" value="{{ key }}">
   {% if by_itself %}<input type="hidden" name="by_itself" value="1" disabled>{% endif %}
   {% if shot != 'front' %}<input type="hidden" name="shot" value="{{ shot }}">{% endif %}

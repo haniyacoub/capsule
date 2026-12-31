@@ -187,6 +187,9 @@ VERSION_7_ADDS = [("index", "sqlite_autoindex_videos_1"), ("index", "video_reque
 # Version 9 also changes one table on purpose: saved_outfits gains the column `sig` (a saved outfit is an outfit he
 # said yes to), and every customer with a plan gains three settings (test_yes.py tests what they hold).
 VERSION_9_CHANGES = {"saved_outfits", "settings"}
+# … and version 14 another: look_requests gains the column `by_itself` (which pictures were drawn without a tap:
+# tests/test_worn_first.py). Every picture counted before was asked for: 0.
+VERSION_14_CHANGES = {"look_requests"}
 
 
 class Schema(FeedCase):
@@ -230,16 +233,21 @@ class Schema(FeedCase):
         db.init()
         with closing(sqlite3.connect(paths.DB_PATH)) as con:
             after = set(con.execute("SELECT type, name, tbl_name, sql FROM sqlite_master"))
-            self.assertEqual({name for _, name, _, _ in before - after}, {"saved_outfits"},
-                             "no table or index of version 4 was changed or removed, but for the new column")
+            self.assertEqual({name for _, name, _, _ in before - after}, {"saved_outfits"} | VERSION_14_CHANGES,
+                             "no table or index of version 4 was changed or removed, but for the new columns")
             self.assertEqual(sorted((kind, name) for kind, name, _, _ in after - before),
                              sorted([("index", "products_by_group"), ("index", "sqlite_autoindex_products_1"),
                                      ("index", "sqlite_autoindex_stores_1"), ("table", "owners"), ("table", "products"),
-                                     ("table", "stores"), ("table", "saved_outfits")] + VERSION_7_ADDS))
+                                     ("table", "stores"), ("table", "saved_outfits"), ("table", "look_requests")]
+                                    + VERSION_7_ADDS))
             self.assertEqual({t: sorted(con.execute(f"SELECT * FROM {t}").fetchall())  # nosec
-                              for t in old_tables - VERSION_9_CHANGES},
-                             {t: rows for t, rows in rows_before.items() if t not in VERSION_9_CHANGES},
+                              for t in old_tables - VERSION_9_CHANGES - VERSION_14_CHANGES},
+                             {t: rows for t, rows in rows_before.items()
+                              if t not in VERSION_9_CHANGES | VERSION_14_CHANGES},
                              "every row is as it was")
+            # The picture counted before keeps its place, as one that was asked for (version 14's new column).
+            self.assertEqual(con.execute("SELECT * FROM look_requests").fetchall(),
+                             [row + (0,) for row in rows_before["look_requests"]])
             # The two tables version 9 touches keep what they held: the saved outfit with its new column (empty: it
             # was saved without pieces), and the customer's setting beside the three new ones.
             self.assertEqual(con.execute("SELECT * FROM saved_outfits").fetchall(),
@@ -247,7 +255,7 @@ class Schema(FeedCase):
             self.assertEqual(sorted(con.execute("SELECT * FROM settings").fetchall()),
                              sorted(rows_before["settings"] + [(2, "kept_pieces", "[]"), (2, "spares", "[]"),
                                                                (2, "wardrobe_news", "true")]))
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 14)
         db.init()                                                   # starting again changes nothing
         with closing(sqlite3.connect(paths.DB_PATH)) as con:
             self.assertEqual(set(con.execute("SELECT type, name, tbl_name, sql FROM sqlite_master")), after)
@@ -276,12 +284,13 @@ class Schema(FeedCase):
         db.init()
         with closing(sqlite3.connect(paths.DB_PATH)) as con:
             after = set(con.execute("SELECT type, name, tbl_name, sql FROM sqlite_master"))
-            self.assertEqual({name for _, name, _, _ in before - after}, {"saved_outfits"},
-                             "no table or index of version 5 was changed or removed, but for version 9's new column")
+            self.assertEqual({name for _, name, _, _ in before - after}, {"saved_outfits"} | VERSION_14_CHANGES,
+                             "no table or index of version 5 was changed or removed, but for the new columns of 9 and 14")
             self.assertEqual(sorted((kind, name) for kind, name, _, _ in after - before),
-                             sorted([("table", "owners"), ("table", "saved_outfits")] + VERSION_7_ADDS))
+                             sorted([("table", "owners"), ("table", "saved_outfits"), ("table", "look_requests")]
+                                    + VERSION_7_ADDS))
             self.assertEqual({t: con.execute(f"SELECT * FROM {t}").fetchall() for t in rows_before}, rows_before)  # nosec
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 14)
             self.assertEqual(con.execute("SELECT COUNT(*) FROM owners").fetchone()[0], 0, "nobody is an owner by itself")
 
     # Versions 9 and 10 were built side by side, each on a branch of its own, and each called itself version 9
@@ -305,14 +314,16 @@ class Schema(FeedCase):
         made = set(con.execute("SELECT type, name, tbl_name, sql FROM sqlite_master"))
         return made, {t: sorted(con.execute(f"SELECT * FROM {t}").fetchall()) for t in self.tables(con)}  # nosec
 
-    def test_this_version_is_13_and_a_fresh_database_has_the_new_tables(self):
+    def test_this_version_is_14_and_a_fresh_database_has_the_new_tables(self):
         # (12: owners named before they have an account, owners_to_be: tests/test_access.py has its own tests.
-        #  13: what an account did, for the count of a trial, events: tests/test_trial.py.)
-        self.assertEqual(db.SCHEMA_VERSION, 13)
+        #  13: what an account did, for the count of a trial, events: tests/test_trial.py.
+        #  14: which pictures were drawn without a tap, look_requests.by_itself: tests/test_worn_first.py.)
+        self.assertEqual(db.SCHEMA_VERSION, 14)
         with closing(sqlite3.connect(paths.DB_PATH)) as con:
             self.assertLessEqual({"outfits_declined", "chat_requests", "owners_to_be", "events"}, self.tables(con))
             self.assertIn("sig", [r[1] for r in con.execute("PRAGMA table_info(saved_outfits)")])
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertIn("by_itself", [r[1] for r in con.execute("PRAGMA table_info(look_requests)")])
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 14)
 
     def test_a_database_at_version_8_gains_the_wardrobe_and_the_chat(self):
         with closing(sqlite3.connect(paths.DB_PATH)) as con:        # today's database, as version 8 left it
@@ -327,7 +338,7 @@ class Schema(FeedCase):
             self.assertEqual(con.execute("SELECT key, sig FROM saved_outfits").fetchall(), [("abc", "white-tee~indigo-jeans")])
             self.assertEqual(sorted(con.execute("SELECT key, value FROM settings WHERE user_id = 2")),
                              [("kept_pieces", "[]"), ("mode", '"cheapest"'), ("spares", "[]"), ("wardrobe_news", "true")])
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 14)
             after = self.everything(con)
         db.init()                                                   # starting again changes nothing
         with closing(sqlite3.connect(paths.DB_PATH)) as con:
@@ -354,7 +365,7 @@ class Schema(FeedCase):
             self.assertEqual(rows_after.pop("chat_requests"), [])
             rows_after.pop("sqlite_sequence", None), rows.pop("sqlite_sequence", None)
             self.assertEqual(rows_after, rows, "every row is as it was")
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 14)
 
     def test_a_database_at_the_chats_version_9_gains_the_wardrobe_and_keeps_its_chat_messages(self):
         # The branch with the style chat ran this database: it has chat_requests, with a message counted in it, and
@@ -372,7 +383,7 @@ class Schema(FeedCase):
             self.assertEqual(con.execute("SELECT user_id, at FROM chat_requests").fetchall(), [(2, 1000.5)])
             self.assertEqual(sorted(con.execute("SELECT key, value FROM settings WHERE user_id = 2")),
                              [("kept_pieces", "[]"), ("mode", '"cheapest"'), ("spares", "[]"), ("wardrobe_news", "true")])
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 14)
             after = self.everything(con)
         db.init()
         with closing(sqlite3.connect(paths.DB_PATH)) as con:
@@ -389,7 +400,7 @@ class Schema(FeedCase):
         db.init()
         with closing(sqlite3.connect(paths.DB_PATH)) as con:
             self.assertEqual(self.everything(con), before)
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 14)
 
     def test_a_database_at_version_10_decides_once_whether_each_older_plan_was_edited(self):
         # Accounts from before the setting "plan_edited" have "slots_customised" instead (set by any change made by
@@ -420,7 +431,7 @@ class Schema(FeedCase):
 
         self.assertEqual(decided(), {2: "true", 3: "false", 4: "true", 6: "false"})
         with closing(sqlite3.connect(paths.DB_PATH)) as con:
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 14)
             self.assertEqual(con.execute("SELECT * FROM slots").fetchall(), slots, "no plan changes")
             # Once: should "slots_customised" change after all, nothing is decided again.
             con.execute("UPDATE settings SET value = 'false' WHERE user_id = 2 AND key = 'slots_customised'")

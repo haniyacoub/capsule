@@ -49,12 +49,15 @@ image_size = "1K"                 # 1K | 2K | 4K — larger costs more
 auto   = false     # true: draw an outfit's picture as soon as it is looked at
 # Since 31 Dec 2026: an outfit added to the wardrobe is drawn by itself (its front
 # picture only), so My wardrobe shows it worn. Within the two limits below.
-# "first": the first outfit of the page, when Outfits is opened, is drawn by itself, so
-# that he sees one worn before he taps anything. Once a day for each customer at the
-# most, never after Shuffle, a "Not for me" or another choice of outfits. (A picture
-# that is there already is simply shown, and costs nothing.)
-first  = true      # false: its pieces show until "See it worn" is pressed
 on_yes = true      # false: there too only when "See it worn" is pressed
+# Since 31 Dec 2026: the outfits he looks at on Outfits are drawn by themselves, so that
+# he sees them worn without a tap: the one on screen, and the one after it, so that it
+# is likely there when he moves on. For each customer at most this many a day (a day
+# by the server's clock), each about 5 cents: 10 is 50 cents a day for one customer at
+# the most. After them "See it worn" is pressed as before. They count in the two limits
+# below like any picture. A picture that is there already is simply shown and uses none
+# up. 0: none are drawn by themselves.
+by_itself_per_day = 10
 photos = true      # people may upload a photo of themselves to be the model
 # "More photos" (five more pictures) and "See it move" (a video) are offered only on
 # the outfits a customer has added to his wardrobe, where he has said yes: the money

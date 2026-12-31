@@ -31,7 +31,7 @@ from datetime import datetime
 
 from . import paths, settings
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 LOCAL_USER_ID = 1
 
 # SQLite 3.51.0 and 3.51.1 can deadlock when threads of one process open and close connections at the same moment,
@@ -107,7 +107,8 @@ CREATE TABLE reset_tokens (             -- only a hash of each emailed token is 
 
 # Added in version 3: the AI pictures of outfits (looks.py). Version 4 changed look_requests:
 # an entry now outlives its account (with no name on it), so that deleting an account and
-# signing up again cannot be used to get round the day's total.
+# signing up again cannot be used to get round the day's total. Version 14 added its column
+# by_itself (_migrate adds it to a table from before).
 # (No semicolons inside the comments: the statements are split on them.)
 SCHEMA_PICTURES = """
 CREATE TABLE IF NOT EXISTS looks (      -- one row per picture, the files are in <data>/looks/
@@ -122,7 +123,8 @@ CREATE TABLE IF NOT EXISTS looks (      -- one row per picture, the files are in
 CREATE TABLE IF NOT EXISTS look_requests (   -- when a picture was asked for: the daily limits
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    at      REAL NOT NULL
+    at      REAL NOT NULL,
+    by_itself INTEGER NOT NULL DEFAULT 0     -- 1: of an outfit he looked at, drawn without a tap (so many a day)
 );
 CREATE INDEX IF NOT EXISTS look_requests_at ON look_requests (at);
 """
@@ -384,6 +386,10 @@ def _migrate() -> None:
         if version == 3:
             con.execute("INSERT INTO look_requests (user_id, at) SELECT user_id, at FROM look_requests_v3")
             con.execute("DROP TABLE look_requests_v3")
+        # New in version 14: which pictures were drawn without a tap, of an outfit he looked at (looks.request).
+        # Every picture counted before was asked for, or drawn as its outfit was added: 0.
+        if "by_itself" not in {row[1] for row in con.execute("PRAGMA table_info(look_requests)")}:
+            con.execute("ALTER TABLE look_requests ADD COLUMN by_itself INTEGER NOT NULL DEFAULT 0")
         for statement in SCHEMA_PHOTOS.split(";"):     # new in version 8, safe to repeat
             if statement.strip():
                 con.execute(statement)
@@ -709,7 +715,8 @@ def export_user() -> dict:
         user = con.execute("SELECT email, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
         prefs = con.execute("SELECT key, value FROM settings WHERE user_id = ?", (user_id,)).fetchall()
         catalogue = con.execute("SELECT data FROM catalogs WHERE user_id = ?", (user_id,)).fetchone()
-        asked = con.execute("SELECT at FROM look_requests WHERE user_id = ? ORDER BY at", (user_id,)).fetchall()
+        asked = con.execute("SELECT at, by_itself FROM look_requests WHERE user_id = ? ORDER BY at",
+                            (user_id,)).fetchall()
         owner = con.execute("SELECT added_at FROM owners WHERE user_id = ?", (user_id,)).fetchone()
         videos = con.execute("SELECT at FROM video_requests WHERE user_id = ? ORDER BY at", (user_id,)).fetchall()
         pro = con.execute("SELECT added_at FROM pro WHERE user_id = ?", (user_id,)).fetchone()
@@ -729,7 +736,10 @@ def export_user() -> dict:
         "items_you_added": [c for c in json.loads(catalogue["data"]).get("candidates", [])
                             if c.get("source") == "manual" or c.get("manual")] if catalogue else [],
         "ai_pictures_asked_for_at": [datetime.fromtimestamp(r["at"]).astimezone().isoformat(timespec="seconds")
-                                     for r in asked],
+                                     for r in asked if not r["by_itself"]],
+        # … and the ones drawn without a tap, of an outfit he looked at (config/looks.toml, by_itself_per_day).
+        "ai_pictures_drawn_by_themselves_at": [
+            datetime.fromtimestamp(r["at"]).astimezone().isoformat(timespec="seconds") for r in asked if r["by_itself"]],
         "ai_videos_asked_for_at": [datetime.fromtimestamp(r["at"]).astimezone().isoformat(timespec="seconds")
                                    for r in videos],
         "style_chat_asked_at": [datetime.fromtimestamp(r["at"]).astimezone().isoformat(timespec="seconds")
@@ -1104,14 +1114,19 @@ def drop_looks_made_from(file: str) -> list[str]:
     return files
 
 
-def take_look_ticket(since: float, per_day: int, per_user: int | None) -> tuple[int, str]:
+def take_look_ticket(since: float, per_day: int, per_user: int | None,
+                     by_itself: tuple[float, int] | None = None) -> tuple[int, str]:
     """Count one picture for the current user, if the limits leave room for it.
 
     Returns (ticket, "") when it was counted, or (0, "mine") / (0, "all") naming the limit that
     is used up: `per_user` for this user (None: no such limit), `per_day` for everyone together.
     Looking and counting happen in one step, so requests arriving together cannot all slip under.
+
+    `by_itself`: the picture is drawn without a tap, of an outfit he is looking at. He has only so many of those
+    a day: (since when today's are counted, how many). With them used up nothing is counted: (0, "itself").
+    A ticket taken this way is marked, and so counts among them until it is given back (drop_look_request).
     """
-    return _take_ticket("look_requests", since, per_day, per_user)
+    return _take_ticket("look_requests", since, per_day, per_user, by_itself)
 
 
 # The statements of _take_ticket for the pictures' count and the videos', written out: nothing is put together.
@@ -1131,18 +1146,27 @@ _TICKETS = {
 }
 
 
-def _take_ticket(table: str, since: float, per_day: int, per_user: int | None) -> tuple[int, str]:
-    """take_look_ticket, for the pictures' count (look_requests) or the videos' (video_requests)."""
+def _take_ticket(table: str, since: float, per_day: int, per_user: int | None,
+                 by_itself: tuple[float, int] | None = None) -> tuple[int, str]:
+    """take_look_ticket, for the pictures' count (look_requests) or the videos' (video_requests). `by_itself`:
+    for pictures only."""
     forget, count_mine, count_all, add = _TICKETS[table]
     user_id, now = uid(), time.time()
     with exclusive() as con:
         con.execute(forget, (now - 48 * 3600,))
+        if by_itself is not None:
+            today, most = by_itself
+            if con.execute("SELECT COUNT(*) FROM look_requests WHERE user_id = ? AND at > ? AND by_itself = 1",
+                           (user_id, today)).fetchone()[0] >= most:
+                return 0, "itself"
         if per_user is not None:
             if con.execute(count_mine, (user_id, since)).fetchone()[0] >= per_user:
                 return 0, "mine"
         if con.execute(count_all, (since,)).fetchone()[0] >= per_day:
             return 0, "all"
         cur = con.execute(add, (user_id, now))
+        if by_itself is not None:
+            con.execute("UPDATE look_requests SET by_itself = 1 WHERE id = ?", (cur.lastrowid,))
         return int(cur.lastrowid or 0), ""
 
 
@@ -1159,6 +1183,13 @@ def look_requests(since: float, mine: bool = False) -> int:
             return con.execute("SELECT COUNT(*) FROM look_requests WHERE user_id = ? AND at > ?",
                                (uid(), since)).fetchone()[0]
         return con.execute("SELECT COUNT(*) FROM look_requests WHERE at > ?", (since,)).fetchone()[0]
+
+
+def looks_by_themselves(since: float) -> int:
+    """How many of the current user's pictures counted since then were drawn without a tap (take_look_ticket)."""
+    with connect() as con:
+        return con.execute("SELECT COUNT(*) FROM look_requests WHERE user_id = ? AND at > ? AND by_itself = 1",
+                           (uid(), since)).fetchone()[0]
 
 
 # ── the style chat (stylechat.py) ─────────────────────────────────────────────

@@ -170,18 +170,21 @@ imagegen.draw = stand_in
 # config/looks.toml comes with auto = false (since 23 Nov 2026: a picture only when "See it worn" is pressed). The
 # first picture step keeps it so, and taps "See it worn" (picture_arrives); after it, outfits draw their picture by
 # themselves, as auto = true has them do, to see that path work in a browser too (app.js). The steps without
-# JavaScript press "See it worn". (The first outfit alone drawn by itself, `first`, goes the same way in the browser:
-# tests/test_worn_first.py says when.)
+# JavaScript press "See it worn". (So many outfits a day drawn by themselves, by_itself_per_day, go the same way in
+# the browser, and the outfit after the one on screen with them: off here but in the step about it, a_few_by_themselves;
+# tests/test_worn_first.py says when the server draws.)
 _shipped_rules = looks.load_rules
 AUTO = [True]
 
 
 ON_YES = [False]     # an outfit drawn as it is added: only in the step about it, or each yes would add to `asked`
+BY_ITSELF = [0]      # how many outfits a day are drawn by themselves as he looks at them: only in the step about it
 
 
 def drawn_by_themselves() -> dict:
     rules = _shipped_rules()
-    return {**rules, "pictures": {**rules["pictures"], "auto": AUTO[0], "on_yes": ON_YES[0], "first": False}}
+    return {**rules, "pictures": {**rules["pictures"], "auto": AUTO[0], "on_yes": ON_YES[0],
+                                  "by_itself_per_day": BY_ITSELF[0]}}
 
 
 looks.load_rules = drawn_by_themselves
@@ -1077,6 +1080,64 @@ def run(base: str) -> None:
                 assert seen["cards"] == seen["go"] > 1, f"a piece without its button to the store: {seen}"
             finally:
                 ON_YES[0], AUTO[0] = False, auto
+                context.close()
+                delete_a_steps_customer(who)
+
+        def a_few_by_themselves():
+            # config/looks.toml, by_itself_per_day: the outfits he looks at are drawn without a tap, and the outfit
+            # after the one on screen with it, so many a day (here two). So the first two are drawn by themselves
+            # while he looks at the first; nothing more is drawn however long he looks at the others; the page stops
+            # asking once the server has answered that today's are used up; and a tap on "See it worn" still draws.
+            context = browser.new_context(viewport={"width": 390, "height": 664}, is_mobile=True, has_touch=True)
+            who = "byitself@example.com"
+            view = context.new_page()
+            BY_ITSELF[0], auto, AUTO[0] = 2, AUTO[0], False
+            sent: list[bool] = []       # each request for a picture: whether the page said it asked by itself
+
+            def a_post(request) -> None:
+                if request.method == "POST" and request.url.endswith("/outfits/look"):
+                    sent.append("by_itself=1" in (request.post_data or ""))
+
+            def show(index: int) -> None:
+                view.evaluate("i => { const r = document.getElementById('reel'); r.style.scrollBehavior = 'auto';"
+                              " r.scrollLeft = r.clientWidth * i; }", index)
+
+            view.on("request", a_post)
+            outfit = "#reel .slide[id^=outfit-]"
+            try:
+                view.goto(base + "/signup", wait_until="networkidle")
+                view.fill("input[name=email]", who)
+                view.fill("input[name=password]", PASSWORD)
+                view.click("button:has-text('Create account')")
+                view.wait_for_url(base + "/welcome")
+                before = len(asked)
+                skip_the_welcome(view)
+                marked = view.locator(f'{outfit} [data-auto-look="ahead"]').count()
+                assert marked == view.locator(outfit).count() > 2, f"{marked} outfits ask for their picture by themselves"
+                view.locator(f"{outfit} >> nth=0").locator(".look-pic img").wait_for(timeout=15000)
+                view.locator(f"{outfit} >> nth=1").locator(".look-pic img").wait_for(state="attached", timeout=15000)
+                assert sent == [True, True] and len(asked) == before + 2, \
+                    f"the outfit on screen and the one after it were to be drawn by themselves: {sent}, {len(asked) - before} drawn"
+                show(1)             # the second is there already; the third would be the day's third
+                view.wait_for_function("() => !document.querySelector('[data-auto-look]')", timeout=8000)
+                assert sent == [True, True, True], f"the page was to ask once more, and be told no: {sent}"
+                show(2)
+                view.wait_for_timeout(2500)
+                third = view.locator(f"{outfit} >> nth=2")
+                assert len(sent) == 3 and len(asked) == before + 2, \
+                    f"today's two were used up, and yet: {sent}, {len(asked) - before} drawn"
+                assert not third.locator(".look-pic").count() and not third.locator(".look-bar.wait").count(), \
+                    "the third outfit was drawn by itself"
+                third.locator(".look-bar.ask button:has-text('See it worn')").tap()
+                third.locator(".look-pic img").wait_for(timeout=15000)
+                assert sent == [True, True, True, False] and len(asked) == before + 3, \
+                    f"a tap was to draw the third: {sent}, {len(asked) - before} drawn"
+                view.reload(wait_until="networkidle")
+                assert not view.locator("[data-auto-look]").count(), "with today's used up the page still marks outfits"
+                assert view.locator(f"{outfit} >> nth=0").locator(".look-pic img").count() == 1, "the picture drawn by itself is kept"
+            finally:
+                BY_ITSELF[0], AUTO[0] = 0, auto
+                view.remove_listener("request", a_post)
                 context.close()
                 delete_a_steps_customer(who)
 
@@ -6980,6 +7041,7 @@ def run(base: str) -> None:
                  ("sold out in his size: said, one tap swaps, Undo", sold_out_in_his_size),
                  ("the shopping list prints without photos", list_prints_without_photos),
                  ("three tabs: the budget on Outfits, the wardrobe worn", three_tabs),
+                 ("so many outfits a day drawn by themselves, one ahead", a_few_by_themselves),
                  ("log-in, first tab and wordmark lead to outfits", outfits_are_home),
                  ("the landing page says what Stilsmith is", the_landing_page),
                  ("public pages: no cookie, errors in plain words", public_pages_and_errors),

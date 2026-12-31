@@ -1521,14 +1521,15 @@ class Pictures(WithPictures, AppCase):
         self.assertIn("look-pic", self.post("/outfits/look", key=first.key).data.decode(), "the finished one stays")
 
     def test_drawing_when_an_outfit_is_looked_at_is_a_setting(self):
-        # As config/looks.toml comes, only the first outfit's picture is drawn without a tap (first, since 31 Dec 2026:
-        # tests/test_worn_first.py); the others when "See it worn" is pressed.
+        # As config/looks.toml comes, the outfits he looks at are drawn without a tap while today's of that kind last
+        # (by_itself_per_day, since 31 Dec 2026: tests/test_worn_first.py); after them, and for any outfit, "See it
+        # worn" is pressed.
         page = self.client.get("/outfits").data.decode()
-        self.assertEqual(page.count("data-auto-look"), 1)
+        self.assertEqual(page.count('data-auto-look="ahead"'), 12)
         self.assertEqual(page.count("See it worn"), 12)
         self.with_rules(auto=True)
-        self.assertEqual(self.client.get("/outfits").data.decode().count("data-auto-look"), 12)
-        self.with_rules(auto=False, first=False)
+        self.assertEqual(self.client.get("/outfits").data.decode().count("data-auto-look>"), 12)
+        self.with_rules(auto=False, by_itself_per_day=0)
         page = self.client.get("/outfits").data.decode()
         self.assertNotIn("data-auto-look", page)
         self.assertEqual(page.count("See it worn"), 12)
