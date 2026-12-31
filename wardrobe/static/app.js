@@ -350,7 +350,7 @@ if (reel) {
 
   // 7. AI pictures: an outfit that stays on screen for a moment has its picture drawn,
   //    by pressing its "See it worn" button for you. The page marks those buttons only
-  //    when config/looks.toml says so (pictures.auto).
+  //    when config/looks.toml says so (pictures.auto; pictures.first, for the first outfit alone).
   const watcher = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       const slide = entry.target;
@@ -368,6 +368,11 @@ if (reel) {
         const ask = slide.querySelector('[data-auto-look]');
         if (ask) {
           ask.removeAttribute('data-auto-look');
+          const mark = ask.querySelector('[name=by_itself]');      // sent now, and not with a tap that comes later
+          if (mark) {
+            mark.disabled = false;
+            ask.addEventListener('htmx:afterRequest', () => { mark.disabled = true; }, { once: true });
+          }
           htmx.trigger(ask, 'draw');
         }
       };

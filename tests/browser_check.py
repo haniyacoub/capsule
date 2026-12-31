@@ -170,7 +170,8 @@ imagegen.draw = stand_in
 # config/looks.toml comes with auto = false (since 23 Nov 2026: a picture only when "See it worn" is pressed). The
 # first picture step keeps it so, and taps "See it worn" (picture_arrives); after it, outfits draw their picture by
 # themselves, as auto = true has them do, to see that path work in a browser too (app.js). The steps without
-# JavaScript press "See it worn".
+# JavaScript press "See it worn". (The first outfit alone drawn by itself, `first`, goes the same way in the browser:
+# tests/test_worn_first.py says when.)
 _shipped_rules = looks.load_rules
 AUTO = [True]
 
@@ -180,7 +181,7 @@ ON_YES = [False]     # an outfit drawn as it is added: only in the step about it
 
 def drawn_by_themselves() -> dict:
     rules = _shipped_rules()
-    return {**rules, "pictures": {**rules["pictures"], "auto": AUTO[0], "on_yes": ON_YES[0]}}
+    return {**rules, "pictures": {**rules["pictures"], "auto": AUTO[0], "on_yes": ON_YES[0], "first": False}}
 
 
 looks.load_rules = drawn_by_themselves
@@ -220,6 +221,9 @@ heard: list[str] = []           # every address the server was asked for, in ord
 PASSWORD = "only for this check 123"
 # Nothing that moves with an end of its own is still moving (see motion_ended() in run).
 
+# On a phone an outfit's pieces go from their large tiles into the row of small ones under its name when the picture
+# arrives (app.css). A layout shift in which nothing but those tiles moved is that; any other counts as a jump.
+JUMP = "(e => e.sources.length && e.sources.every(s => s.node && (s.node.closest ? s.node : s.node.parentElement).closest('.collage')) ? 0 : e.value)"
 # Everything that moves on a page, written down as it starts (motion_quick_and_still): what moved, on what, how long it
 # takes from the moment it starts (its delay and all its runs), whether it loops (a spinner, the light over something
 # loading) or follows a scroll (the outfit row) rather than a clock; whether the page arrived with a view transition
@@ -244,9 +248,9 @@ MOTION_RECORDER = """(() => {
     if (e.viewTransition) e.viewTransition.ready.then(() => { window.change.types = [...e.viewTransition.types];
                                                                window.change.ready = true; write(); }, () => {});
   });
-  new PerformanceObserver((list) => list.getEntries().forEach((e) => { window.jumps += e.value; }))
+  new PerformanceObserver((list) => list.getEntries().forEach((e) => { window.jumps += JUMP(e); }))
     .observe({type: 'layout-shift', buffered: true});
-})();"""
+})();""".replace("JUMP", JUMP)
 # Every frame of an outfit's picture box from now on: the picture in it shown before its file has arrived (a picture
 # that builds up in front of you), or the box showing neither the picture nor the pieces' photos (a blank box).
 PICTURE_FRAMES = """s => { window.frames = []; const stage = document.querySelector(s + ' .stage');
@@ -259,6 +263,9 @@ PICTURE_FRAMES = """s => { window.frames = []; const stage = document.querySelec
     if (!pic || window.frames.length < 120) requestAnimationFrame(look);
   };
   requestAnimationFrame(look); }"""
+# What must stay exactly where it is meanwhile: everything around the picture that he reads or taps.
+AROUND = """s => Object.fromEntries(['header.top', s + ' .about-head h2', s + ' .board-cost', '.toolbar', s + ' .look-line', '#dock', '#dock .btn.yes', 'nav.tabs']
+    .map(q => { const b = document.querySelector(q).getBoundingClientRect(); return [q, [Math.round(b.left), Math.round(b.top), Math.round(b.bottom)]]; }))"""
 STILL = """() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline)
                                                   || a.effect.getComputedTiming().iterations === Infinity)"""
 # Every time a page reaches for what it could keep on the device (its storage, its cookies from a script, its
@@ -1147,7 +1154,9 @@ def run(base: str) -> None:
                 if (!band) return {words: null};
                 const b = box(band), p = box(document.querySelector(s + ' .collage'));
                 return {words: band.textContent.replace(/\\s+/g, ' ').trim(), top: b.top, bottom: b.bottom,
-                        inside: b.left >= p.left - 0.5 && b.right <= p.right + 0.5 && b.top >= p.top - 0.5 && b.bottom <= p.bottom + 0.5};
+                        // (on a phone: in the room under the pieces' photos and the name, where the small pieces will be)
+                        inside: b.left >= p.left - 0.5 && b.right <= p.right + 0.5 && b.top >= p.top - 0.5
+                                && b.bottom <= p.bottom + 0.5 + (innerWidth < 760 ? 116 : 0)};
             }""", first)
 
         def labelled(where_page, where: str) -> dict:
@@ -1241,7 +1250,8 @@ def run(base: str) -> None:
         def a_picture_arrives_on_a_phone_without_a_jump():
             # On a phone (390 x 844), an outfit whose picture is not drawn yet. While it is drawn, what is going on is
             # said on the first screen, inside the picture's box; when it arrives it carries the words 'AI picture' on
-            # itself, on the first screen too, and nothing on the page jumps: the layout shift browsers measure
+            # itself, on the first screen too, and nothing on the page jumps but the outfit's own
+            # pieces, into their row under its name: the layout shift browsers measure
             # (CLS) stays at most 0.05. The first outfit's picture is then fetched before anything else on the page.
             context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             other = context.new_page()
@@ -1261,15 +1271,18 @@ def run(base: str) -> None:
             # Invented products here, so the page opens with the "Demo data" notice that customers never see.
             other.evaluate("() => document.querySelectorAll('main .demo').forEach(notice => notice.remove())")
             other.evaluate("""() => { window.jumps = 0; new PerformanceObserver(list => list.getEntries()
-                .forEach(e => { if (!e.hadRecentInput) window.jumps += e.value; })).observe({type: 'layout-shift'}); }""")
+                .forEach(e => { if (!e.hadRecentInput) window.jumps += JUMP(e); })).observe({type: 'layout-shift'}); }""".replace("JUMP", JUMP))
             other.wait_for_selector(f"{first} .look-bar.wait")
             tabs = other.evaluate("() => document.querySelector('nav.tabs').getBoundingClientRect().top")
             status = drawing_status(other)
             assert status["words"] and status["inside"] and 0 <= status["top"] and status["bottom"] <= tabs, \
                 f"at 390 x 844 the drawing status is not on the first screen inside the picture's box: {status}"
+            around = other.evaluate(AROUND, first)
             other.wait_for_selector(f"{first} .look-pic img")
             other.wait_for_function("s => document.querySelector(s).complete", arg=f"{first} .look-pic img")
             other.wait_for_timeout(500)                 # the picture fades in
+            assert other.evaluate(AROUND, first) == around, \
+                f"what stands around the picture moved when it arrived: {around} became {other.evaluate(AROUND, first)}"
             label = labelled(other, "390 x 844")
             assert label["bottom"] <= tabs, f"at 390 x 844 the label 'AI picture' ends at {label['bottom']:.0f}px, under the tab bar"
             jumps = other.evaluate("() => window.jumps")
@@ -1909,7 +1922,7 @@ def run(base: str) -> None:
                 const words = slide.querySelector('.vid-bar.ask > span');
                 return {covers: Math.max(0, Math.min(o.bottom, p.bottom) - Math.max(o.top, p.top)) / p.height,
                         // right under the picture, and on a phone under the row of words that lies right under it
-                        under: Math.abs(o.top - p.bottom - parseFloat(getComputedStyle(slide.querySelector('.collage')).marginBottom)) < 1, height: o.height, end: o.bottom, page: document.documentElement.scrollWidth,
+                        under: Math.abs(o.top - Math.max(p.bottom, box(slide.querySelector('.collage')).bottom) - parseFloat(getComputedStyle(slide.querySelector('.collage')).marginBottom)) < 1, height: o.height, end: o.bottom, page: document.documentElement.scrollWidth,
                         side_by_side: buttons.length === 2 && Math.abs(buttons[0].top - buttons[1].top) < 1,
                         whole: words.scrollWidth <= words.clientWidth + 1 && o.left >= 0 && o.right <= innerWidth,
                         instead: [...slide.querySelectorAll('.look > .look-line, .look > .shots')].every(el => !el.getClientRects().length),
@@ -2036,7 +2049,7 @@ def run(base: str) -> None:
                 return {muted: v.muted, same_box: Math.abs(b.top - p.top) < 1 && Math.abs(b.height - p.height) < 1 && Math.abs(b.width - p.width) < 1,
                         chip: chip.textContent.trim(), chip_on: box(chip).bottom <= b.bottom && box(chip).left >= b.left,
                         dots: [...slide.querySelectorAll('.spot')].filter(d => d.getClientRects().length).length,
-                        line_under: Math.abs(line.top - p.bottom - parseFloat(getComputedStyle(slide.querySelector('.collage')).marginBottom)) < 1, line: slide.querySelector('.vid-line').innerText.replace(/\\s+/g, ' ').trim(),
+                        line_under: Math.abs(line.top - Math.max(p.bottom, box(slide.querySelector('.collage')).bottom) - parseFloat(getComputedStyle(slide.querySelector('.collage')).marginBottom)) < 1, line: slide.querySelector('.vid-line').innerText.replace(/\\s+/g, ' ').trim(),
                         caption: {top: box(slide.querySelector('.vid-line .vid-row')).top, width: box(slide.querySelector('.vid-line .look-note')).width},
                         focus: document.activeElement.getAttribute('role'), heard: document.getElementById('announce').textContent.trim(),
                         line_end: line.bottom, title: box(slide.querySelector('.about-head')).top}; }""", first)
@@ -5396,13 +5409,13 @@ def run(base: str) -> None:
             assert sheet["transform"] == "none" and sheet["focus"] and sheet["seen"] == 1 and sheet["bottom"] <= sheet["height"] + 0.5, \
                 f"once the pop-up is up it is not in place with Close in full view and focused: {sheet}"
             quick(other, "the pop-up opening")
-            # Closing, it lets a tap through to the page at once (to the picture: on a phone the price lies on it and
-            # lets taps through to it).
+            # Closing, it lets a tap through to the page at once (to the outfit: the price
+            # itself lets taps through).
             tap(other, True, "dialog#piece .sheet-close")
             through = other.evaluate("""s => { const price = document.querySelector(s + ' .board-cost'), box = price.getBoundingClientRect();
                 const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
                 return {open: document.querySelector('dialog#piece').open,
-                        price: !!under && (price.contains(under) || document.querySelector(s + ' .stage').contains(under))}; }""", first)
+                        price: !!under && (price.contains(under) || document.querySelector(s).contains(under))}; }""", first)
             assert not through["open"] and through["price"], f"while the pop-up closes a tap does not reach the page: {through}"
             motion_ended(other)
             quick(other, "the pop-up closing")
@@ -5466,11 +5479,10 @@ def run(base: str) -> None:
 
         def the_outfit_on_a_phones_first_screen():
             # The model view is the heart of Stilsmith. On a phone the picture is the screen: right under the header, as
-            # large as the screen allows above the bar with the two answers and the tab bar, the whole model in it (on
-            # 390 x 664, Safari's, about 309 by 463px where the review measured 190 by 285), also under a message at
-            # the top of the page. The budget bar is not over it. The outfit's title and price lie on the picture's
-            # lower edge, readable on any picture (white on a dark veil, at least 4.5:1 even over white), clear of the
-            # dots and of the label 'AI picture'. The chips and Shuffle are one row right under the picture (on a narrow phone the chips scroll sideways inside it, and a chip reached
+            # large as the screen allows above what stands under it, the whole model in it (on 390 x 664, Safari's, about
+            # 231 by 347px), also under a message at the top of the page. The budget bar is not over it. Under it the
+            # outfit's title and price, then its pieces in one row of small tiles, each with its price, all of it above
+            # the bar with the two answers. The chips and Shuffle are one row right under those (on a narrow phone the chips scroll sideways inside it, and a chip reached
             # by keyboard comes whole into it, ring and all), the chip that is on is marked, the line over the outfits
             # says how to see the next one (swipe on a touch screen, the arrows with a mouse), each outfit's title is a
             # heading that agrees with the chip, 'Buy this outfit' is the main button, and the outfit row does not cut
@@ -5495,8 +5507,9 @@ def run(base: str) -> None:
                 return other.evaluate("""() => {
                     const slide = document.querySelector('#reel .slide:first-child'), box = el => el.getBoundingClientRect();
                     const picture = box(slide.querySelector('.look-pic'));
+                    const strip = box(slide.querySelector('.collage')), tiles = [...slide.querySelectorAll('.collage .tile')];
                     const words = [...slide.querySelectorAll('.about-head h2, .board-cost')].map(box);
-                    // The contrast of white words on the veil behind them, the veil laid over a white picture (its worst).
+                    // The contrast of the words on the page (a box behind them, if any, laid over white).
                     const lum = c => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
                     const veil = [...slide.querySelectorAll('.about-head h2, .board-cost')].map(el => {
                         const [r, g, b, a = 1] = getComputedStyle(el).backgroundColor.match(/[\\d.]+/g).map(Number);
@@ -5509,7 +5522,12 @@ def run(base: str) -> None:
                     return {top: picture.top, left: picture.left, right: picture.right, picture_bottom: picture.bottom,
                             bottom: Math.max(picture.bottom, ...dots.map(d => d.bottom)),
                             line: Math.max(...words.map(r => r.bottom)), line_top: Math.min(...words.map(r => r.top)),
-                            on_picture: words.every(r => r.left >= picture.left && r.right <= picture.right && r.top >= picture.top && r.bottom <= picture.bottom + 0.5),
+                            under_picture: words.every(r => r.left >= 0 && r.right <= innerWidth && r.top >= picture.bottom - 0.5 && r.bottom <= strip.top + 0.5),
+                            strip_top: strip.top, strip_bottom: strip.bottom,
+                            tiles: tiles.length === slide.querySelectorAll('.piece-row').length && tiles.every(t => {
+                                const r = box(t), price = t.querySelector('.cap-price');
+                                return Math.abs(r.top - strip.top) < 1 && r.width >= 44 && r.height >= 44 && price.textContent.trim()
+                                       && price.scrollWidth <= price.clientWidth + 1; }),
                             veil: Math.min(...veil), crossed: words.some(r => meet(r, chip) || dots.some(d => meet(r, d))),
                             header: box(document.querySelector('header.top')).bottom,
                             budget: !!document.getElementById('summary') && getComputedStyle(document.getElementById('summary')).display !== 'none',
@@ -5537,22 +5555,22 @@ def run(base: str) -> None:
                     }""", [f"{first} {what}", f"#dock {what}"])
                     assert ring["shown"] and not ring["cut"], f"{where}: the focus ring of {what} is cut off at {ring['cut']}"
 
-            # At 390 x 844 the picture starts right under the header and is as wide as the page (358px), the whole model
-            # above the bar with the answers; the title and price on its lower edge, the chips and Shuffle right under it.
+            # At 390 x 844 the picture starts right under the header and is about 300px wide, the whole model
+            # above the bar with the answers; under it the title and price, the small pieces, then the chips and Shuffle.
             context, other = opened(390, 844, True)
             seen = screen(other)
             wide = other.locator(f"{first} .look-pic").bounding_box()["width"]
             assert seen["top"] <= seen["header"] + 8, f"at 390 x 844 something stands between the header and the picture: {seen}"
-            assert wide >= 358 - 0.5, f"at 390 x 844 the picture is only {wide:.0f}px wide, not the page's 358px"
+            assert wide >= 298, f"at 390 x 844 the picture is only {wide:.0f}px wide"
             assert seen["bottom"] <= seen["dock"] + 1 <= seen["tabs"] + 1, \
                 f"at 390 x 844 the picture ends at {seen['bottom']:.0f}px, under the bar with the answers at {seen['dock']:.0f}px"
             assert not seen["budget"], "on a phone the budget bar still stands over the outfits"
-            assert seen["on_picture"] and seen["line"] >= seen["picture_bottom"] - 60, \
-                f"at 390 x 844 the outfit's title and price are not on the picture's lower edge: {seen}"
-            assert seen["veil"] >= 4.5, f"at 390 x 844 the title or price on the picture is {seen['veil']:.1f}:1 over a white picture"
+            assert seen["under_picture"] and seen["tiles"] and seen["strip_top"] <= seen["picture_bottom"] + 41, \
+                f"at 390 x 844 the outfit's title and price, then its pieces with their prices, are not right under the picture: {seen}"
+            assert seen["veil"] >= 4.5, f"at 390 x 844 the title or price is {seen['veil']:.1f}:1"
             assert not seen["crossed"], f"at 390 x 844 the title or price covers a dot or the label 'AI picture': {seen}"
-            assert seen["picture_bottom"] <= seen["row"] <= seen["picture_bottom"] + 16, \
-                f"at 390 x 844 the chips and Shuffle are not right under the picture: {seen}"
+            assert seen["strip_bottom"] <= seen["row"] <= seen["strip_bottom"] + 16 and seen["row"] + 44 <= seen["dock"], \
+                f"at 390 x 844 the chips and Shuffle are not right under the small pieces: {seen}"
             chip = other.locator(f"{first} .look-pic .ai-chip").bounding_box()
             assert chip["height"] <= 26, f"at 390 x 844 the 'AI picture' label is {chip['height']:.0f}px high: two lines"
             row = other.evaluate("""() => {
@@ -5582,10 +5600,9 @@ def run(base: str) -> None:
             context.close()
 
             # Shorter phones (360 x 740, 393 x 760, 390 x 664, 375 x 667, 360 x 640, 320 x 568: a phone with the
-            # browser's bars showing). The picture is as large as the screen allows: as tall as the screen less 220px
-            # (the header, the bar with the answers at its tallest, the tab bar and a little room), or as wide as the
-            # page, so 296 by 444px at least on 390 x 664 (309 by 463px where no outfit on the page says it would take
-            # him over his budget); the whole model and its lowest dot above the bar with the answers; the title and
+            # browser's bars showing). The picture is as large as the screen allows: as tall as the screen less 336px
+            # (the header, the title and price, the small pieces, the bar with the answers at its tallest, the tab bar and
+            # a little room; 60px less from 760px high, where the chips show too), or as wide as the page; the whole model and its lowest dot above the bar with the answers; the title and
             # price on the picture, with the label 'AI picture' on one line; the bar is compact (one line of what a yes
             # adds, two with the budget's words, then the answers), 'Add to my wardrobe' whole in it above the tab
             # bar; and the chips all show beside Shuffle.
@@ -5605,13 +5622,15 @@ def run(base: str) -> None:
                 if width > 320:     # (at 320px the chips scroll sideways in their row: checked below)
                     assert seen["last_chip"].startswith("My outfits") and seen["chips"][0] <= seen["chips"][1], \
                         f"{where} the chip {seen['last_chip']!r} is cut off beside Shuffle: the chips need {seen['chips'][0]}px and have {seen['chips'][1]}px"
-                least = min(width - 32, (height - 220) * 2 / 3) - 1
+                least = min(width - 32, (height - 336 - (60 if height >= 760 else 0)) * 2 / 3) - 1
                 assert seen["picture"][0] >= least and abs(seen["picture"][1] - seen["picture"][0] * 3 / 2) < 1, \
                     f"{where} the picture is {seen['picture'][0]:.0f} by {seen['picture'][1]:.0f}px, under {least:.0f}px wide or not 2 by 3"
                 assert seen["top"] <= seen["header"] + 8 and seen["bottom"] <= seen["dock"] + 1, \
                     f"{where} the picture does not start under the header, or ends under the bar with the answers: {seen}"
-                assert not seen["budget"] and seen["on_picture"] and seen["veil"] >= 4.5 and not seen["crossed"], \
-                    f"{where} the budget bar shows, or the title and price are not on the picture, readable and clear: {seen}"
+                assert not seen["budget"] and seen["under_picture"] and seen["veil"] >= 4.5 and not seen["crossed"], \
+                    f"{where} the budget bar shows, or the title and price are not under the picture, readable and clear: {seen}"
+                assert seen["tiles"] and seen["strip_bottom"] <= seen["dock"] + 1, \
+                    f"{where} the pieces, each with its price, are not one row above the bar with the answers: {seen}"
                 assert seen["chip"] <= 26, f"{where} the 'AI picture' label is on two lines: {seen}"
                 assert seen["dock"] <= seen["tabs"] + 1 and seen["dock"] <= seen["yes"][0] and seen["yes"][1] <= seen["tabs"], \
                     f"{where} 'Add to my wardrobe' is not whole in its bar above the tab bar: {seen}"
@@ -5637,16 +5656,15 @@ def run(base: str) -> None:
                     f"{where}: the notice is not one short line that still says it all to a screen reader: {seen['demo']}"
                 assert seen["row_bottom"] <= seen["demo"][0] and seen["demo"][1] <= seen["line_top"], \
                     f"{where}: the notice is not under the row of words, above the picture's own line: {seen}"
-                assert seen["wide"] >= min(width - 32, (height - 220) * 2 / 3) - 1 and seen["bottom"] <= seen["dock"] + 1, \
+                assert seen["wide"] >= min(width - 32, (height - 336) * 2 / 3) - 1 and seen["bottom"] <= seen["dock"] + 1, \
                     f"{where}: the notice took room from the picture, or the picture ends under the bar with the answers: {seen}"
 
-            # The longest name, "Everyday, smart casual", on the narrowest phone: on the picture, clear of the dots and of
-            # the label, readable.
+            # The longest name, "Everyday, smart casual", on the narrowest phone: under the picture, whole, readable.
             context, other = opened(320, 568, True, "/outfits?occasion=everyday")
             seen = screen(other)
             context.close()
-            assert seen["on_picture"] and not seen["crossed"] and seen["veil"] >= 4.5, \
-                f"at 320 x 568 under Everyday the title or price is off the picture, on a dot or the label, or hard to read: {seen}"
+            assert seen["under_picture"] and not seen["crossed"] and seen["veil"] >= 4.5, \
+                f"at 320 x 568 under Everyday the title or price is not between the picture and the pieces, or hard to read: {seen}"
 
             context, other = opened(390, 664, True, "/outfits?at=no~such~outfit")
             seen = screen(other)
@@ -6645,28 +6663,24 @@ def run(base: str) -> None:
                 delete_a_steps_customer(who)
 
         def tile_captions_whole():
-            # Each piece's photo in an outfit has a caption at its foot. On a narrow phone (320px) a tile is under 150px
-            # wide, too narrow for "WEEKDAY · 180 €": it says the price alone (the list of pieces under the picture
-            # names the store), never a store's name cut to "WEEKDA…". On a 390px phone, where the picture is the
-            # screen, and on a computer it says both. No caption is cut off.
-            # (A tile is narrow or wide by its own width: three pieces have one tile across the whole picture.)
+            # Each piece's photo in an outfit without its picture yet has the same three lines under it: the piece, its
+            # price and its store. The price is never cut off, and no two tiles overlap or leave their box.
             page.goto(base + "/outfits", wait_until="networkidle")
+            page.evaluate("() => document.querySelectorAll('#reel .slide:first-child .look-pic').forEach(p => p.remove())")
             for width in (320, 390, 1280):
                 page.set_viewport_size({"width": width, "height": 860})
                 page.wait_for_timeout(150)
-                seen = page.evaluate("""() => [...document.querySelector('#reel .slide').querySelectorAll('.tile .cap')].map(c => {
-                    const store = c.querySelector('.cap-store');
-                    return {text: c.innerText.trim(), cut: c.scrollWidth > c.clientWidth + 1,
-                            store: store ? getComputedStyle(store).display !== 'none' : null,
-                            tile: c.closest('.tile').getBoundingClientRect().width}; })""")
+                seen = page.evaluate("""() => { const box = el => el.getBoundingClientRect(), slide = document.querySelector('#reel .slide');
+                    const all = box(slide.querySelector('.collage')), tiles = [...slide.querySelectorAll('.collage .tile')];
+                    const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+                    return tiles.map(t => { const price = t.querySelector('.cap-price'), r = box(t);
+                        return {name: t.querySelector('.cap-name').innerText.trim(), price: price.innerText.trim(), store: t.querySelector('.cap-store').innerText.trim(),
+                                whole: price.scrollWidth <= price.clientWidth + 1 && box(t.querySelector('.cap')).bottom <= r.bottom,
+                                photo: box(t.querySelector('.pic')).height, inside: r.left >= all.left - 1 && r.right <= all.right + 1 && r.bottom <= all.bottom + 1,
+                                alone: !tiles.some(o => o !== t && meet(r, box(o)))}; }); }""")
                 assert seen, "the first outfit has no tiles"
-                assert not [s for s in seen if s["cut"]], f"at {width}px a tile's caption is cut off: {seen}"
-                wrong = [s for s in seen if s["store"] is not None and s["store"] != (s["tile"] >= 150)]
-                assert not wrong, f"at {width}px a tile names its store where it is too narrow, or not where it is wide: {wrong}"
-                if width == 320:
-                    assert [s for s in seen if s["store"] is False], f"no tile on a narrow phone says its price alone: {seen}"
-                else:
-                    assert [s for s in seen if s["store"]], f"no tile at {width}px names its store: {seen}"
+                assert all(t["name"] and t["price"] and t["store"] and t["whole"] and t["inside"] and t["alone"] and t["photo"] >= 40 for t in seen), \
+                    f"at {width}px a piece's tile lacks its name, price or store, cuts one off, or is out of its place: {seen}"
             page.set_viewport_size({"width": 1280, "height": 860})
 
         def full_size_is_larger_and_labelled():

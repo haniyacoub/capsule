@@ -116,6 +116,8 @@ def _check(data: dict) -> None:
         raise ConfigError("pictures.more_only_on_yes must be true or false")
     if not isinstance(pictures.get("on_yes", False), bool):     # (missing: false, app.draw_on_yes)
         raise ConfigError("pictures.on_yes must be true or false")
+    if not isinstance(pictures.get("first", False), bool):      # (missing: false, app.first_by_itself)
+        raise ConfigError("pictures.first must be true or false")
     for name in ("per_day", "per_customer_per_day"):
         value = pictures.get(name)
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -656,8 +658,8 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: b
     Asking twice never pays twice: a finished picture is returned as it is
     (unless `again` asks for a new version), and one being drawn is left alone.
     Each of an outfit's pictures is one picture of the day's allowance.
-    `asked`: he pressed for it. A picture drawn because he added the outfit (app.draw_on_yes) is not counted as one
-    he asked for (trial.py).
+    `asked`: he pressed for it. A picture drawn by itself (because he added the outfit, app.draw_on_yes, or because
+    it is the first he sees, app.first_by_itself) is not counted as one he asked for (trial.py).
     """
     chosen = service()
     if chosen is None:
