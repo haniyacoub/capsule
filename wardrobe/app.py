@@ -20,7 +20,7 @@ import random
 import re
 import secrets
 import sys
-from datetime import date, timedelta
+from datetime import timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from flask import (Flask, Response, abort, flash, g, get_flashed_messages, redirect, render_template, request,
@@ -637,7 +637,9 @@ def create_app() -> Flask:
     def legal_page(name: str):
         if name not in LEGAL_PAGES:
             abort(404)
-        return render_template("legal.html", name=name, title=LEGAL_PAGES[name])
+        # How many outfits a day are drawn without a tap, which the privacy outline says (config/looks.toml).
+        return render_template("legal.html", name=name, title=LEGAL_PAGES[name],
+                               by_itself_per_day=looks.load_rules()["pictures"].get("by_itself_per_day", 0))
 
     def page(template: str, **ctx) -> str:
         ctx.setdefault("w", selection.build())
@@ -1433,9 +1435,10 @@ def create_app() -> Flask:
                     looks_on=looks_on, videos_on=videos_on, turn_seconds=(videos.rules() or {}).get("turn_seconds", 6),
                     said=said,      # what a change just made from an outfit did, over the outfits (change_said)
                     auto=looks_on and looks.load_rules()["pictures"]["auto"] and not looks.held_off(),
-                    # Outfits just opened: not another choice of them, a shuffle, or the page after an answer or a swap.
-                    auto_first=looks_on and not (request.args.keys() - {"occasion"}) and occasion == "all"
-                               and answer is None and not removed and first_by_itself())
+                    # The outfits he looks at are drawn without a tap while today's of that kind last (so many a
+                    # day): every outfit without a picture is marked for it (_look.html), and the server decides
+                    # again when the page asks (drawn_by_itself).
+                    auto_today=looks_on and draws_by_itself())
 
     @app.get("/outfits/piece")
     def outfits_piece():
@@ -1568,10 +1571,8 @@ def create_app() -> Flask:
         making a photo from the AI picture of a customer who has not yet agreed to that (looks.needs_ok)."""
         key = request.form.get("key", "")
         pieces = pieces_of(key)
-        # Sent by the page itself, not by a tap (app.js, 7): where it no longer applies, nothing is drawn or said.
-        by_itself = request.form.get("by_itself") == "1"
-        if by_itself and (pieces is None or not (looks.load_rules()["pictures"]["auto"] or first_by_itself())):
-            return "", 204
+        if request.form.get("by_itself") == "1":
+            return drawn_by_itself(key, pieces)     # sent by the page itself, not by a tap (app.js, 7)
         if pieces is None:
             abort(409, "That outfit no longer exists — reload the page.")
         by_htmx = bool(request.headers.get("HX-Request"))
@@ -1658,9 +1659,7 @@ def create_app() -> Flask:
             if not agreed:
                 return ask_first(f"send:{shot}", shot if again else looks.FRONT)
             looks.agree_to_sending_again()
-        if by_itself:
-            db.set_setting("first_drawn", date.today().isoformat())
-        look = looks.request(pieces, again=again and not by_itself, shot=shot, asked=not by_itself)
+        look = looks.request(pieces, again=again, shot=shot)
         if look is None:
             abort(404)                      # AI pictures are switched off
         photos = looks.gallery(pieces) or []
@@ -1970,11 +1969,40 @@ def create_app() -> Flask:
                                 removed=key if want == "remove" else None, **row,
                                 _anchor=f"outfit-{back.key}" if back else None))
 
-    def first_by_itself() -> bool:
-        """May the first outfit he sees be drawn without a tap (config/looks.toml, first)? Once a day at the most, so
-        that a changed budget or plan does not draw a new first outfit each time."""
-        return (looks.load_rules()["pictures"].get("first", False) and not looks.held_off() and not guests.is_guest()
-                and db.get_setting("first_drawn") != date.today().isoformat())
+    def draws_by_itself() -> bool:
+        """May an outfit he looks at be drawn without a tap, now (config/looks.toml)? With `auto`, always; else while
+        today's pictures of that kind are not used up (by_itself_per_day, looks.by_itself_left). Never for a
+        visitor without an account, and not while the image service is being left alone."""
+        if looks.held_off() or guests.is_guest():
+            return False
+        return bool(looks.load_rules()["pictures"]["auto"] or looks.by_itself_left() > 0)
+
+    def drawn_by_itself(key: str, pieces: list[dict] | None):
+        """The page asks for the front picture of an outfit he is looking at, or of the one after it, without a tap
+        (app.js, 7; _look.html marks the outfits). Where that no longer applies (today's are used up, the outfit is
+        gone, the service is being left alone) nothing is drawn and nothing is said: 204, and the page stays as it
+        is, with "See it worn". A picture that is there already, or under way, is shown and costs nothing. Only the
+        front picture, and never a new version of one: whatever else the request says is not read."""
+        if pieces is None:
+            return "", 204
+        # With `auto` every outfit looked at is drawn, and a refusal is said as after a tap (as it always was).
+        # Else this one is counted among today's (looks.request), and with those used up nothing is said.
+        counted = not looks.load_rules()["pictures"]["auto"]
+        if counted:
+            photos = looks.gallery(pieces) or [looks.Photo(looks.FRONT, looks.FRONT_LABEL)]
+            front = photos[0].look
+            if not (front and front.status in ("ready", "working")) and not draws_by_itself():
+                return "", 204
+        look = looks.request(pieces, asked=False, by_itself=counted)
+        if look is None:
+            abort(404)                      # AI pictures are switched off
+        if counted and look.status not in ("ready", "working"):
+            return "", 204                  # refused after all: another page of his took the day's last one
+        photos = looks.gallery(pieces) or []
+        for photo in photos:
+            if photo.name == looks.FRONT:
+                photo.look = look
+        return look_fragment(key, photos, looks.FRONT)
 
     def draw_on_yes(pieces: list[dict]) -> None:
         """An outfit he adds is drawn on the model without another tap (config/looks.toml, on_yes): My wardrobe shows

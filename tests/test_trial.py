@@ -210,7 +210,7 @@ class TheDatabaseFromBefore(Trial):
             self.assertEqual({row[1] for row in after - before}, {"events", "events_user"})
             self.assertEqual(before - after, set())
             self.assertEqual(con.execute("SELECT * FROM users").fetchall(), users)
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], db.SCHEMA_VERSION)
 
 
 if __name__ == "__main__":
