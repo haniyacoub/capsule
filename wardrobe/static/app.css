@@ -588,6 +588,8 @@ main:has(> .flash ~ .flash, > .flash ~ .above-looks > .demo) .looks { --told: ca
     --wide: calc(100vw - var(--side-l) - var(--side-r));
     --row-room: calc(var(--s-2) + 44px + var(--s-2));                  /* the row of words, 8px above and below it */
   }
+  /* An outfit that says why it fits his brief has that line, two lines at most, on the first screen as well. */
+  main:has(> .looks .about-why) { --words: clamp(0px, (100svh - 759.98px) * 1000, 90px); }
   main:has(> .looks):has(.over-short) { --dock-room: 98px; }
   main:has(> .looks.saved) { --dock-room: 0px; }     /* (after the rule above: My outfits has no bar at all) */
   main:has(> .above-looks > .demo) { --row-room: calc(var(--s-2) + 44px + var(--s-1) + var(--t-s) * var(--lh-s) + 2 * var(--s-2) + var(--s-2)); }

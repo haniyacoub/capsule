@@ -5409,13 +5409,13 @@ def run(base: str) -> None:
             assert sheet["transform"] == "none" and sheet["focus"] and sheet["seen"] == 1 and sheet["bottom"] <= sheet["height"] + 0.5, \
                 f"once the pop-up is up it is not in place with Close in full view and focused: {sheet}"
             quick(other, "the pop-up opening")
-            # Closing, it lets a tap through to the page at once (to the picture: on a phone the price lies on it and
-            # lets taps through to it).
+            # Closing, it lets a tap through to the page at once (to the outfit: the price
+            # itself lets taps through).
             tap(other, True, "dialog#piece .sheet-close")
             through = other.evaluate("""s => { const price = document.querySelector(s + ' .board-cost'), box = price.getBoundingClientRect();
                 const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
                 return {open: document.querySelector('dialog#piece').open,
-                        price: !!under && (price.contains(under) || document.querySelector(s + ' .stage').contains(under))}; }""", first)
+                        price: !!under && (price.contains(under) || document.querySelector(s).contains(under))}; }""", first)
             assert not through["open"] and through["price"], f"while the pop-up closes a tap does not reach the page: {through}"
             motion_ended(other)
             quick(other, "the pop-up closing")
