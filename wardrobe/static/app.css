@@ -925,6 +925,7 @@ p.look-msg { width: max(100%, 272px); margin: 0 min(0px, (100% - 272px) / 2) var
   pointer-events: none;    /* a label may lie over the dot above it: the pointer goes through it to that dot */
 }
 .spot .tip b { display: block; }
+.spot .pic { display: none; }     /* the piece's photo: only where the dots are photos (.spots.side, on a phone) */
 .spot:hover .tip, .spot:focus-visible .tip { display: block; }
 .looks.hush .spot .tip { display: none; }   /* Escape hides them, until the next dot pointed at or focused (app.js, 6c) */
 /* Beside (or under) the stage: what the outfit is made of. */
@@ -966,6 +967,55 @@ p.look-msg { width: max(100%, 272px); margin: 0 min(0px, (100% - 272px) / 2) var
   .vid:not([data-turns]) .vid-box .ai-chip { margin-left: 0; margin-right: 7.8125%; }   /* on the clip, as at the left */
   .spots { --chip-clear: 0px; }               /* no label at the bottom left to keep clear of */
   @container (max-width: 259.98px) { .stage .ai-chip { padding: 2px var(--s-1); letter-spacing: .06em; } }
+  /* The pieces down the picture's side. On a phone each dot is the piece's own photo instead: one column on the
+     picture's right edge, where the studio's white is (the man ends at about 72% of the width on every front
+     picture; the column starts at 81% or more), in line with the label and the price under it. So the real garment
+     stands beside the drawn one, nothing lies on the man, and the picture keeps its size. A tap opens the piece,
+     as a tap on its dot did.
+     The column starts 52px down: under "See it move" (48px to a finger) and under the band that says a picture is
+     being drawn again or a video made (two lines at the most, 52px), and ends above the label 'AI picture' and the
+     price (--side-foot). Each photo is as wide as the column and up to 58px tall; with more pieces than fit at
+     that height they share the room (--n: how many, outfits.html). On white, in fixed colours like the tiles,
+     with a hairline so that a white garment's photo has an edge on the studio's white. Not in a box under 215px
+     wide (under a message on a short phone), where five photos would be under 36px tall: there the dots are dots.
+     And not on a computer, where the list stands beside the picture, nor in a narrow window worked with a mouse
+     (hover: there the dots wait for the pointer as on any computer, and the arrow beside the outfit stands on the
+     picture's edge, where the column would be).
+     Over one of the other pictures or a video there are none, as with the dots (the rules for .spots above). */
+  @media (hover: none) {
+    @container (min-width: 215px) {
+      .spots.side {
+        --side-top: 52px; --side-foot: 70px;
+        top: var(--side-top); left: auto; right: var(--s-2); width: clamp(36px, 14cqw, 46px); aspect-ratio: auto;
+      }
+      .spots.side .spot, .spots.side .spot.low {
+        position: relative; left: auto; top: auto; display: block; width: 100%;
+        height: min(58px, calc((150cqw - var(--side-top) - var(--side-foot) - 4px * (var(--n) - 1)) / var(--n)));
+        margin: 0 0 4px; border-radius: 0;
+        background: #fff; box-shadow: 0 0 0 1px rgba(27, 27, 26, .16), 0 1px 3px rgba(27, 27, 26, .12);
+      }
+      .spots.side .spot::before { content: none; }                 /* the dot's white centre */
+      /* To a finger: the photo and half the gap above and below it, so the column is one strip without dead lines,
+         and 44px across at the least (a photo of 36px: 4px more on either side, the right one in the picture's edge). */
+      .spots.side .spot::after {
+        left: min(0px, (100% - 44px) / 2); top: -2px; width: max(100%, 44px); height: calc(100% + 4px); margin: 0; border-radius: 0;
+      }
+      .spots.side .spot .pic { display: block; width: 100%; height: 100%; background: none; border-radius: 0; }
+      .spots.side .spot .pic::after { display: none; }
+      .spots.side .spot .pic.noimg { background: var(--sw); }
+      .spots.side .spot .pic.drawn.noimg { background: #fff var(--drawing) center / contain no-repeat; }
+      .spots.side .spot .pic img { inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; object-position: center; }
+      .spots.side .spot .tip { display: none; }                    /* the photo says which piece it is */
+      /* A finger leaves "hover" on what it tapped: a photo then stays as it was. Marked from its line in the list
+         (.lit, app.js 6d), it has an ink frame. */
+      .spots.side .spot:hover { background: #fff; box-shadow: 0 0 0 1px rgba(27, 27, 26, .16), 0 1px 3px rgba(27, 27, 26, .12); }
+      .spots.side .spot.lit { background: #fff; box-shadow: 0 0 0 2px #1b1b1a; }
+      .spots.side .spot:focus-visible { outline: 2px solid #1b1b1a; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
+      .spots.side .spot:active { transform: scale(.96); }
+      .spots.side .spot.htmx-request { opacity: .6; }              /* its pop-up is on its way */
+    }
+    @container (min-width: 260px) { .spots.side { --side-foot: 76px; } }     /* the label is taller there */
+  }
   /* The room under the picture for the row of words: every outfit leaves it free, and the row lies over it. Its
      place in the page is right before the outfits (it starts where they start), so it is moved down by the picture's
      height. It is the same on every outfit, so the row stays put while they are swiped. */

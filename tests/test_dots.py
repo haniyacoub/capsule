@@ -67,5 +67,54 @@ class TheDots(unittest.TestCase):
         self.assertIn("if (!inRow(vid)) shut(vid);", JS)
 
 
+class ThePhotosDownTheSide(unittest.TestCase):
+    """On a phone each dot is the piece's own photo instead, in one column on the picture's right edge (app.css,
+    ".spots.side"; the walk-through measures it: "on a phone the pieces' photos stand down the picture's side")."""
+
+    def column(self) -> str:
+        """The rules that make the dots a column of photos: among the phone's rules, where nothing hovers, in a box
+        wide enough."""
+        phone = CSS.index("@media (max-width: 759.98px) {\n  .slide { position: relative; }")
+        end = CSS.index("\n}\n", phone)
+        touch = CSS.index("  @media (hover: none) {\n    @container (min-width: 215px) {\n      .spots.side {", phone)
+        self.assertLess(touch, end, "the column is not among the rules for a phone")
+        return CSS[touch:CSS.index("\n    }\n", touch)]
+
+    def test_only_where_no_pointer_hovers(self):
+        # With a mouse (a narrow window on a computer) the dots wait for the pointer as ever, and the arrow beside
+        # the outfit stands on the picture's edge, where the column would be: both are for (hover: hover).
+        self.column()
+        self.assertEqual(CSS.count(".spots.side {"), 2, "the column, and its foot on a wider picture: nowhere else")
+        self.assertIn("@media (hover: hover) and (pointer: fine) {\n  .reel-nav { display: inline-flex; }", CSS)
+
+    def test_where_the_dots_are_dots_the_photo_in_them_is_out_of_sight(self):
+        self.assertIn("display: none", rule(".spot .pic"))
+        # … and it is shown by one rule only: the column's, on a phone.
+        self.assertEqual(len(re.findall(r"\.spot \.pic \{ display: block", CSS)), 1)
+        self.assertIn(".spots.side .spot .pic { display: block", self.column())
+
+    def test_the_column_is_on_the_right_edge_and_never_says_whether_there_are_dots(self):
+        column = re.search(r"\.spots\.side \{([^}]*)\}", self.column()).group(1)
+        for said in ("right: var(--s-2)", "left: auto", "width: clamp(36px, 14cqw, 46px)", "top: var(--side-top)"):
+            self.assertIn(said, column)
+        # Whether an outfit has dots at all (none over a pose, a surrounding or a video) stays with the dots' own
+        # rules: the column changes where they stand and how they look, never `display` on .spots.
+        self.assertNotIn("display", column)
+        self.assertIn(".stage:has(.look-pic.more) .spots { display: none; }", CSS)
+        self.assertIn(".stage:has(.vid.on) .spots", CSS)
+
+    def test_the_photos_share_the_room_between_see_it_move_and_the_label(self):
+        photo = re.search(r"\.spots\.side \.spot, \.spots\.side \.spot\.low \{([^}]*)\}", self.column()).group(1)
+        self.assertIn("height: min(58px, calc((150cqw - var(--side-top) - var(--side-foot) - 4px * (var(--n) - 1)) / var(--n)))", photo)
+        for said in ("position: relative", "left: auto", "top: auto", "border-radius: 0", "background: #fff"):
+            self.assertIn(said, photo)
+
+    def test_a_photo_has_no_label_over_it_and_no_dot_in_it(self):
+        column = self.column()
+        self.assertIn(".spots.side .spot .tip { display: none; }", column)
+        self.assertIn(".spots.side .spot::before { content: none; }", column)
+        self.assertIn("object-fit: contain", column, "the whole product, never cropped")
+
+
 if __name__ == "__main__":
     unittest.main()
