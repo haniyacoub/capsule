@@ -100,7 +100,7 @@ class WithPictures:
 
     def time_passes(self):
         """Long enough for the app to stop leaving a failing service alone."""
-        looks._held = (0.0, "")
+        looks._held = (0.0, "", "")
 
     def with_rules(self, **pictures):
         """Change settings under [pictures] of config/looks.toml for this test."""

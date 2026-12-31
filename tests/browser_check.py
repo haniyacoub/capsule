@@ -156,8 +156,20 @@ TINTS = {"He walks towards the camera": (150, 150, 110), "He stands turned": (11
          "city street": (100, 130, 160), "café": (170, 130, 100), "library": (130, 110, 90)}
 
 
+# While this holds a problem the "image service" has it for every picture, and draws none (nobody_tapped_and_it_failed).
+will_not: list[imagegen.DrawError] = []
+# What a service whose account has run out answers, as the app writes it down: only its first sentence is for an
+# owner's eyes on the page, the rest is in the log.
+NO_CREDIT = ("Google answered 402 payment_required: Your prepayment credits are depleted. Please go to the billing "
+             "page at https://billing.example/projects to manage your project. Adding funds helps.")
+TO_THE_OWNER = "Google says: Your prepayment credits are depleted."
+
+
 def stand_in(service, prompt, photo=None, references=()):
     asked.append({"prompt": prompt, "photo": photo, "references": list(references)})
+    if will_not:
+        time.sleep(0.5)
+        raise will_not[0]
     time.sleep(slow.pop() if slow else 1.5)         # long enough for the page to show that it is waiting
     tint = (90, 120, 170) if photo else (120, 124, 130)
     if references:
@@ -1139,6 +1151,128 @@ def run(base: str) -> None:
                 BY_ITSELF[0], AUTO[0] = 0, auto
                 view.remove_listener("request", a_post)
                 context.close()
+                delete_a_steps_customer(who)
+
+        def nobody_tapped_and_it_failed():
+            # A picture nobody tapped for (of the outfit on screen, and of the one after it) that cannot be drawn says
+            # nothing: the band "Drawing this outfit" goes, "See it worn" is there again, and the outfit is not asked
+            # for by itself again while that is remembered. Here the image service's account has run out, on a service
+            # out in the world: a customer who then taps is told only that pictures are not available, and an owner
+            # reads what the service answered, in one sentence that the band on a phone has room for.
+            context = browser.new_context(viewport={"width": 390, "height": 664}, is_mobile=True, has_touch=True)
+            who = "nobodytapped@example.com"
+            view = context.new_page()
+            view.on("pageerror", lambda e: failures.append(f"script error: {e}"))
+            auto, AUTO[0] = AUTO[0], False
+            on_this_machine = settings.on_this_machine
+            sent: list[bool] = []       # each request for a picture: whether the page said it asked by itself
+
+            def a_post(request) -> None:
+                if request.method == "POST" and request.url.endswith("/outfits/look"):
+                    sent.append("by_itself=1" in (request.post_data or ""))
+
+            def show(index: int) -> None:
+                view.evaluate("i => { const r = document.getElementById('reel'); r.style.scrollBehavior = 'auto';"
+                              " r.scrollLeft = r.clientWidth * i; }", index)
+
+            def words(where) -> str:
+                return " ".join(where.inner_text().split())
+
+            view.on("request", a_post)
+            outfit = "#reel .slide[id^=outfit-]"
+            try:
+                view.goto(base + "/signup", wait_until="networkidle")
+                view.fill("input[name=email]", who)
+                view.fill("input[name=password]", PASSWORD)
+                view.click("button:has-text('Create account')")
+                view.wait_for_url(base + "/welcome")
+                skip_the_welcome(view)
+                # The first outfit without a picture: the steps before drew some of the outfits a new customer sees.
+                at = view.evaluate("s => [...document.querySelectorAll(s)].findIndex(one => !one.querySelector("
+                                   "'.look-pic, .look-bar.wait'))", outfit)
+                assert 0 <= at < view.locator(outfit).count() - 1, f"no outfit without a picture to try this on ({at})"
+                settings.on_this_machine = lambda: False    # out in the world: customers are told nothing about the inside
+                will_not.append(imagegen.DrawError("account", NO_CREDIT, free=True))
+                BY_ITSELF[0] = 5
+                before = len(asked)
+                view.reload(wait_until="networkidle")
+                show(at)
+                here = view.locator(f"{outfit} >> nth={at}")
+                here.locator(".look-bar.wait").wait_for(timeout=8000)       # asked for by itself: "Drawing this outfit"
+                here.locator(".look-bar.ask").wait_for(timeout=12000)       # … and the band learned that it was not drawn
+                view.wait_for_function("() => !document.querySelector('#reel .look-bar.wait')", timeout=12000)
+                tried = len(sent)
+                assert tried in (1, 2) and all(sent) and len(asked) - before == tried, \
+                    f"the outfit on screen (and the one after it) were to be asked for by themselves: {sent}, {len(asked) - before} tried"
+                for index in range(at, at + tried):
+                    slide = view.locator(f"{outfit} >> nth={index}")
+                    told = words(slide.locator(".look-bar.ask"))
+                    assert told.endswith("drawn by AI. See it worn"), f"after a picture nobody tapped for failed, outfit {index + 1} says {told!r}"
+                    assert not slide.locator(".look-msg").count() and not slide.locator("[data-auto-look]").count(), \
+                        f"outfit {index + 1} says what went wrong, or would be asked for by itself again"
+                everything = view.inner_text("main")
+                assert "not available" not in everything and "Try again" not in everything, "a failure nobody asked about is said somewhere"
+                # A reload: still not a word, and it is not asked for by itself again.
+                view.reload(wait_until="networkidle")
+                show(at)
+                view.wait_for_timeout(2500)
+                here = view.locator(f"{outfit} >> nth={at}")
+                assert len(sent) == tried, f"after a reload the page asked by itself again: {sent}"
+                assert not here.locator(".look-msg").count() and words(here.locator(".look-bar.ask")).endswith("See it worn"), \
+                    f"after a reload: {words(here.locator('.look-bar.ask'))!r}"
+                # He taps: he asked for this one, so he is told. A customer: nothing about the inside. (The service is
+                # being left alone for a few minutes after such an answer, so it is not asked again.)
+                here.locator(".look-bar.ask button:has-text('See it worn')").tap()
+                here.locator(".look-bar.ask .look-msg").wait_for(timeout=8000)
+                told = words(here.locator(".look-bar.ask"))
+                assert told == looks.CLOSED + " Try again", f"a customer who tapped reads {told!r}"
+                assert sent[-1] is False and len(asked) - before == tried, "a tap while the service is left alone asked it again"
+
+                def band_on(width: int, height: int) -> dict:
+                    """The band over this outfit's box on a phone of that size: how tall it is, and how far down the
+                    pieces' photos under it begin (the strip kept clear for a band)."""
+                    view.set_viewport_size({"width": width, "height": height})
+                    view.wait_for_timeout(300)
+                    show(at)
+                    view.wait_for_timeout(300)
+                    return view.evaluate("""s => {
+                        const slide = document.querySelector(s), box = el => el.getBoundingClientRect();
+                        const band = box(slide.querySelector('.look-bar.ask'));
+                        const tiles = [...slide.querySelectorAll('.collage .tile')].map(box).filter(b => b.width);
+                        return {tall: band.height, strip: Math.min(...tiles.map(b => b.top)) - band.top};
+                    }""", f"#{here.get_attribute('id')}")
+
+                sizes = ((390, 664), (375, 553))
+                customers = [band_on(*size) for size in sizes]
+                # An owner taps: what the service answered, its first sentence only.
+                assert db.add_owner(who) == "added"
+                view.set_viewport_size({"width": 390, "height": 664})
+                here.locator(".look-bar.ask button:has-text('Try again')").tap()
+                view.wait_for_function("s => document.querySelector(s).textContent.includes('Google says')",
+                                       arg=f"#{here.get_attribute('id')} .look-bar.ask", timeout=8000)
+                told = words(here.locator(".look-bar.ask"))
+                assert told == TO_THE_OWNER + " Try again", f"an owner who tapped reads {told!r}"
+                assert "billing.example" not in view.content() and "Adding funds" not in view.content(), \
+                    "more of the service's answer than its first sentence is on the page"
+                # … with room for it on a phone: on the size the outfit page is drawn for, the band stays inside the
+                # strip kept clear for it above the pieces' photos (two lines beside the button), as the customer's
+                # line does; on a small phone it is at most a line taller than the customer's.
+                for size, customer in zip(sizes, customers):
+                    owners = band_on(*size)
+                    assert owners["tall"] <= customer["tall"] + 19, \
+                        f"at {size}: the owner's band is {owners['tall']:.0f}px tall, the customer's {customer['tall']:.0f}px"
+                    if size == (390, 664):
+                        assert owners["tall"] <= owners["strip"] + 0.5, \
+                            f"at {size}: the owner's band ({owners['tall']:.0f}px) lies over the pieces' photos, which begin {owners['strip']:.0f}px down"
+            finally:
+                settings.on_this_machine = on_this_machine
+                will_not.clear()
+                BY_ITSELF[0], AUTO[0] = 0, auto
+                looks._held = (0.0, "", "")
+                looks.STARTED = time.time()                 # the failures are forgotten, as after a restart
+                view.remove_listener("request", a_post)
+                context.close()
+                db.remove_owner(who)
                 delete_a_steps_customer(who)
 
         def price_levels():
@@ -7166,6 +7300,7 @@ def run(base: str) -> None:
                  ("the shopping list prints without photos", list_prints_without_photos),
                  ("three tabs: the budget on Outfits, the wardrobe worn", three_tabs),
                  ("so many outfits a day drawn by themselves, one ahead", a_few_by_themselves),
+                 ("a picture nobody tapped for that fails says nothing; an owner reads why", nobody_tapped_and_it_failed),
                  ("log-in, first tab and wordmark lead to outfits", outfits_are_home),
                  ("the landing page says what Stilsmith is", the_landing_page),
                  ("public pages: no cookie, errors in plain words", public_pages_and_errors),

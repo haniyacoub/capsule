@@ -56,7 +56,8 @@ on_yes = true      # false: there too only when "See it worn" is pressed
 # by the server's clock), each about 5 cents: 10 is 50 cents a day for one customer at
 # the most. After them "See it worn" is pressed as before. They count in the two limits
 # below like any picture. A picture that is there already is simply shown and uses none
-# up. 0: none are drawn by themselves.
+# up. One that cannot be drawn says nothing: "See it worn" stays, and it is not tried by
+# itself again for an hour. 0: none are drawn by themselves.
 by_itself_per_day = 10
 photos = true      # people may upload a photo of themselves to be the model
 # "More photos" (five more pictures) and "See it move" (a video) are offered only on
