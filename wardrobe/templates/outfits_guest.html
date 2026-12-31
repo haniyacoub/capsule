@@ -89,7 +89,7 @@
           {% for p in o.pieces %}
           {% call piece(o, p, 'tile') %}
             {{ pic(p.drawing, p.hex, p.name, p.name) }}
-            <span class="cap veiled" aria-hidden="true">{{ bar(loop.index) }}</span>
+            <span class="cap"><b class="cap-name">{{ p.name }}</b><span class="cap-price veiled" aria-hidden="true">{{ bar(loop.index) }}</span></span>
           {% endcall %}
           {% endfor %}
         </div>

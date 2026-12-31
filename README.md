@@ -396,7 +396,10 @@ Things to know:
   [config/looks.toml](config/looks.toml), since 23 Nov 2026). Set `auto = true`
   there to draw one as soon as you look at an outfit. An outfit you add to your
   wardrobe is drawn by itself (`on_yes = true`, since 31 Dec 2026), its first
-  picture only and within the same limits. `per_day` in the same file
+  picture only and within the same limits. With `first = true` the first outfit
+  on the page is drawn by itself too when Outfits is opened, once a day for each
+  customer at the most, so that he sees one worn before he taps anything
+  (`false` as the file comes). `per_day` in the same file
   caps how many are started in 24 hours.
 - **More only on a yes:** "More photos" and "See it move" (below) are offered
   only on an outfit the customer has added to his wardrobe; on the others one
