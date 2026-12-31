@@ -1895,7 +1895,7 @@ class Photos(WithPictures, AppCase):
         self.assertEqual((len(self.drawn), db.look_requests(0)), (6, 6))
         page = self.client.get("/outfits").data.decode()
         mine = page[page.index(f'id="look-{outfit.key}"'):]
-        self.assertEqual(len(self.cells(mine[:mine.index('<div class="spots">')])), 6, "the page shows them next time")
+        self.assertEqual(len(self.cells(mine[:mine.index('<div class="spots ')])), 6, "the page shows them next time")
 
     def test_a_small_picture_tapped_is_shown_large_without_dots_and_costs_nothing(self):
         outfit = some_outfits(1)[0]
@@ -2116,12 +2116,12 @@ class Photos(WithPictures, AppCase):
                          f"/outfits?occasion=all&n=12&shot=street&shot_of={outfit.key}#outfit-{outfit.key}")
         page = self.client.get(tapped.headers["Location"].split("#")[0]).data.decode()
         box = page[page.index(f'id="look-{outfit.key}"'):]
-        box = box[:box.index('<div class="spots">')]
+        box = box[:box.index('<div class="spots ')]
         self.assertIn('<div class="look-pic more">', box)
         self.assertNotIn(front, re.search(r'<div class="look-pic more">\s*<img src="([^"]+)"', box).group(1))
         self.assertEqual([name for name, pressed, _ in self.cells(box) if pressed == "true"], ["street"])
         elsewhere = page[page.index(f'id="look-{other.key}"'):]
-        self.assertEqual(self.cells(elsewhere[:elsewhere.index('<div class="spots">')]), [], "another outfit changed too")
+        self.assertEqual(self.cells(elsewhere[:elsewhere.index('<div class="spots ')]), [], "another outfit changed too")
         # Draw again from there stays in the street; back to the front picture, the address says nothing of a shot.
         again = self.client.post("/outfits/look", data={"key": outfit.key, "shot": "street", "again": "1"},
                                  headers={"Referer": "http://localhost" + tapped.headers["Location"].split("#")[0]})
@@ -2135,7 +2135,7 @@ class Photos(WithPictures, AppCase):
         self.assertEqual(away.headers["Location"], f"/outfits?shot=street&shot_of={outfit.key}#outfit-{outfit.key}")
         moon = self.client.get(f"/outfits?shot=moon&shot_of={outfit.key}").data.decode()
         moon = moon[moon.index(f'id="look-{outfit.key}"'):]
-        self.assertIn('<div class="look-pic">', moon[:moon.index('<div class="spots">')])
+        self.assertIn('<div class="look-pic">', moon[:moon.index('<div class="spots ')])
 
     def test_why_a_new_version_was_not_drawn_is_said_under_its_line(self):
         self.with_rules(per_day=1)

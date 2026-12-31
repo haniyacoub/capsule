@@ -87,6 +87,20 @@ class TheDots(WithPictures, AppCase):
         self.assertEqual(len(re.findall(r'<a class="tile" href="[^"]+" title="', first)), len(spots))
         self.assertTrue(re.search(r'aria-label="[^",]+, (COS|Weekday|OTTO), [\d.,]+\s€"', first))
 
+    def test_each_dot_holds_its_pieces_photo_for_the_column_on_a_phone(self):
+        # On a phone the dots are the pieces' own photos, down the picture's side (app.css, .spots.side): each dot
+        # holds the photo its line in the list shows, and the box says how many there are (--n sets their height).
+        page = self.client.get("/outfits").data.decode()
+        first = page[page.index("<article"):page.index("</article>")]
+        box = re.search(r'<div class="spots side" style="--n:(\d+)">(.*?)</div>\s*</div>', first, re.S)
+        self.assertTrue(box, "the dots' box does not say how many pieces there are")
+        dots = re.findall(r'<a class="spot(?: low)?"[^>]*>\s*<span class="pic[^"]*"[^>]*>(?:<img src="([^"]+)" alt=""[^>]*>)?', box.group(2))
+        self.assertEqual(len(dots), int(box.group(1)))
+        self.assertEqual(len(dots), len(re.findall(r'<a class="spot', box.group(2))), "a dot without its photo")
+        rows = re.findall(r'<a class="piece-row"[^>]*>\s*<span class="pic[^"]*"[^>]*>(?:<img src="([^"]+)")?', first)
+        self.assertEqual(dots, rows, "a dot's photo is its piece's")
+        self.assertTrue(any(dots), "no piece of the first outfit has a photo")
+
     def test_a_dot_on_a_piece_you_own_says_so(self):
         coat = next(s for s in selection.build().slots if s.garment.key == "coat")
         self.post(f"/slot/{coat.slot['id']}/own")

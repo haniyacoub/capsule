@@ -323,7 +323,9 @@ product page before relying on a "between sizes" note.
 
 With a key from an image service, the Outfits page shows each outfit worn by a
 model instead of as separate product photos, with a dot on every piece that
-opens the same pop-up.
+opens the same pop-up. On a phone each dot is the piece's own photo instead,
+in a column down the picture's right edge, so the real garment stands beside
+the drawn one.
 
 What happens: for each outfit the app sends a written description (the model,
 each piece's garment type, colour, fabric, cut and the store's product text) to

@@ -176,11 +176,16 @@
            both are in the order of o.pieces. Its label (the piece, the store
            and the price) shows on hover and focus, and Escape hides it (app.js); a screen reader hears it as the
            dot's name, "Coat, Weekday, 159 €". A dot low on the picture (from 70% down: the shoes') keeps clear of the
-           label 'AI picture' in its corner (app.css, .spot.low). #}
-        <div class="spots">
+           label 'AI picture' in its corner (app.css, .spot.low).
+           On a phone each dot is the piece's own photo instead, in one column down the picture's right edge, where
+           the studio's white is (app.css, .spots.side: `--n`, how many there are, sets their height): the real
+           garment beside the drawn one, and nothing on the man. In a box too small for them the dots are dots.
+           The photo is the store's, fetched from it as on every tile and line, and shown nowhere else. #}
+        <div class="spots side" style="--n:{{ o.pieces|length }}">
           {% for p in o.pieces %}
           {% call piece(o, p, 'spot low' if p.spot[1] >= 70 else 'spot', (p.shown_name or p.slot_name), '--x:' ~ p.spot[0] ~ '%;--y:' ~ p.spot[1] ~ '%',
                         (p.shown_name or p.slot_name) ~ ', ' ~ ('owned' if p.owned else 'no longer offered' if p.gone else STORES.get(p.store, p.store) ~ ', ' ~ p.price|eur)) %}
+            {{ pic('' if p.owned else p.image_url, p.hex, kind=p.category) }}
             <span class="tip"><b>{{ (p.shown_name or p.slot_name) }}</b>{% if p.owned %}Owned{% elif p.gone %}No longer offered{% else %}{{ STORES.get(p.store, p.store) }} · {{ p.price|eur }}{% endif %}</span>
           {% endcall %}
           {% endfor %}
