@@ -687,7 +687,10 @@ if (profileCreator) {
     open(name, focus);
     if (fromMenu) {
       history.pushState({ section: name }, '', `#${name}`);
+      // My model has the figure over its choices: on a small phone the first of them would start under Save, so it
+      // opens with the way back at the top of the screen. The other sections show the page from its top.
       window.scrollTo(0, 0);
+      if (name === 'model') window.scrollTo({ top: back.getBoundingClientRect().top + window.scrollY, behavior: 'instant' });
       back.focus({ preventScroll: true });
       return;
     }
