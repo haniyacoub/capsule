@@ -3489,7 +3489,7 @@ def run(base: str) -> None:
             assert page.url.endswith("/profile#model"), f"the model was saved to {page.url}"
             expect(page.locator("#tab-model")).to_have_attribute("aria-selected", "true")
             assert page.locator("[data-figure-words]").inner_text().startswith("180 cm, athletic build"), "the figure forgot the model"
-            words = page.locator("#model").inner_text()
+            words = " ".join(page.locator("#model").text_content().split())     # (some of it is folded away)
             assert "in his thirties" in words and "athletic build" in words, "the choices are not described back"
             in_view("#model .flash", "Model saved")
             before = len(asked)
@@ -3533,13 +3533,13 @@ def run(base: str) -> None:
                     return {under: n.top > w.top + 10 && n.bottom > w.bottom, inside: n.bottom <= s.bottom + 1}; }""")
                 assert box == {"under": True, "inside": True}, f"the sketch note's place: {box}"
                 open_tab(other, "body")
-                said = other.locator("#model").inner_text()
+                said = " ".join(other.locator("#model").text_content().split())     # (folded: "What is sent to …")
                 assert "These words go to Google with each picture" in said and "never as numbers" in said, \
                     "the Body tab does not say what goes to the image service"
                 average = other.evaluate("document.querySelector('[data-figure] [data-part=tee]').getAttribute('d')")
 
                 open_tab(other, "sizes")
-                assert "They go to Google with each picture as a few words about your body" in other.locator("#panel-sizes").inner_text(), \
+                assert "They go to Google with each picture as a few words about your body" in " ".join(other.locator("#panel-sizes").text_content().split()), \
                     "the measurements do not say that they reach the image service as words"
                 other.fill("input[name=height_cm]", "172")
                 other.fill("input[name=weight_kg]", "95")
@@ -3571,7 +3571,7 @@ def run(base: str) -> None:
                     "the server and the page draw different figures for the same body"
                 open_tab(other, "body")
                 assert "Described to the AI as: “an adult man (a little shorter than average, heavy build with a full stomach)”" \
-                    in other.locator("#model").inner_text(), "the words that are sent are not shown"
+                    in " ".join(other.locator("#model").text_content().split()), "the words that are sent are not shown"
                 # A build chosen in the menu wins over the one worked out, in the figure at once.
                 other.locator('.pick input[name="build"][value="slim"]').check(force=True)
                 expect(figure_words).to_have_text("172 cm, slim build, any skin tone, any hair")
@@ -3598,6 +3598,7 @@ def run(base: str) -> None:
             chosen = "[data-photo-form] input[type=file]"
             note = "[data-photo-form] [data-photo-ready]"
             page.goto(base + "/profile", wait_until="networkidle")
+            open_tab(page, "model")
 
             # A file the browser cannot open as a picture, named like an iPhone's photo: said at once, nothing sent.
             unreadable = HOME / "IMG_0042.HEIC"
@@ -3672,6 +3673,7 @@ def run(base: str) -> None:
                 "after his yes the large picture is gone, or the question is still there"
             take_out(page, mine)        # his wardrobe as it was
             page.goto(base + "/profile", wait_until="networkidle")
+            open_tab(page, "model")
             page.click("button:has-text('Delete my photo')")
             page.wait_for_load_state("networkidle")
             assert page.locator(".me img").count() == 0, "the photo is still shown after deleting it"
@@ -3700,7 +3702,7 @@ def run(base: str) -> None:
             photo.write_bytes(picture(600, 800, (150, 130, 120)))
 
             def choose_photo():
-                open_tab(other, "you")
+                open_tab(other, "model")
                 other.set_input_files("[data-photo-form] input[type=file]", str(photo))
                 other.wait_for_selector("[data-photo-form] [data-photo-ready]:not(.bad) img:not([hidden])")
                 other.check("[data-photo-form] input[name=agree]")
@@ -3846,7 +3848,7 @@ def run(base: str) -> None:
                 # The figure changes at once for each height, build, skin and hair choice (with "reduce motion" asked
                 # for, without moving): measured on the drawing itself.
                 open_tab(phone, "body")
-                pick = lambda group, value: phone.locator(f'.pick input[name="{group}"][value="{value}"]').check(force=True)  # noqa: E731
+                pick = lambda group, value: phone.locator(f'.pick input[name="{group}"][value="{value}"]').check()  # noqa: E731
                 start = phone.evaluate(figure_state)
                 assert start["words"] == "180 cm, any build, any skin tone, any hair", f"a new customer's figure: {start['words']!r}"
                 heights = {}
@@ -4381,9 +4383,9 @@ def run(base: str) -> None:
                 numbers = [phone.locator(f".swatch[data-colour={c}] b").inner_text() for c in ("navy", "olive")]
                 assert numbers == ["1", "2"], f"navy and olive are numbered {numbers}"
 
-                # By keyboard: from the Colours tab, Tab goes through every swatch in turn, and Space changes the one
+                # By keyboard: from the way back over the section, Tab goes through every swatch in turn, and Space changes the one
                 # with focus, which says what it is now.
-                phone.focus("#tab-style")
+                phone.focus("[data-cc-back]")           # over the open section, where its menu button leads
                 reached: list[str] = []
                 for _ in range(40):
                     phone.keyboard.press("Tab")
@@ -6363,6 +6365,7 @@ def run(base: str) -> None:
                 # The styles: six choices to tap, any number of them, beside the three that were there.
                 phone.goto(base + "/profile", wait_until="networkidle")
                 assert phone.locator("input[name=use]").count() == 3, "Everyday, Office and Streetwear are not all there"
+                open_tab(phone, "style")
                 styles = phone.locator("[data-styles] label").all_inner_texts()
                 assert [text.strip() for text in styles] == ["Smart casual", "Street", "Minimal", "Tailored", "Workwear",
                                                               "Outdoor"], f"the styles to tick: {styles}"

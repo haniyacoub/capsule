@@ -1542,8 +1542,9 @@ details[open] > summary .edit { visibility: hidden; }
   .cc[data-tabs] .cc-back { position: sticky; top: 0; z-index: 22; }
   .cc[data-open=model] .cc-stage { top: 57px; }
   body:has(.cc[data-tabs]):not(:has(#reel)) .summary { position: static; }
-  html:has(.cc[data-open]) { scroll-padding-top: calc(57px + var(--s-3)); }
-  html:has(.cc[data-open=model]) { scroll-padding-top: calc(var(--cc-stage, max(240px, 40svh)) + 57px + var(--s-3)); }
+  /* (:not(:has(#reel)) is there to outweigh the budget bar's own rule above, which says the same.) */
+  html:has(.cc[data-open]):not(:has(#reel)) { scroll-padding-top: calc(57px + var(--s-3)); }
+  html:has(.cc[data-open=model]):not(:has(#reel)) { scroll-padding-top: calc(var(--cc-stage, max(240px, 40svh)) + 57px + var(--s-3)); }
   .cc[data-tabs] #sizes { scroll-margin-top: 0; }     /* the padding above already keeps it clear */
   /* Once the middle is at the top, the card reaches down to the tab bar, Save at its foot: so the page can always be
      scrolled that far, also on a tab with little in it (Budget), and the controls fill the screen under the tabs. */
