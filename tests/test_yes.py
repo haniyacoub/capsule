@@ -346,8 +346,8 @@ class SayingYes(YesCase):
         w = selection.build()
         adds = yes.adds(w, outfits.find_by_sig(w, small.sig))
         self.assertEqual((adds.cost, adds.new, adds.over_words), (0, [], ""))
-        # Its yes adds nothing (review N6): it saves the outfit to My outfits, with no "+ 0 €", and there is no "Not
-        # for me" under it. His pieces are in his wardrobe through his yes, not bought: so it says nothing is new to
+        # Its yes adds nothing (review N6): it saves the outfit to My outfits, with no "+ 0 €". "Not for me" is still
+        # under it: whether he likes the combination is not a question of money. His pieces are in his wardrobe through his yes, not bought: so it says nothing is new to
         # buy, never that the pieces are his ("You can already wear this" is for pieces he owns, below).
         n = len(small.slots)
         self.assertTrue(adds.all_yours)
@@ -358,9 +358,9 @@ class SayingYes(YesCase):
         self.assertIn(f"<p class=\"adds\">Nothing new to buy: all {n} are in your wardrobe</p>", box)
         self.assertIn("<span>Save to My outfits</span>", box)
         self.assertNotIn('class="plus"', box)
-        self.assertNotIn("Not for me", box)
+        self.assertIn("Not for me", box)
         self.assertNotIn("yours", read(page), "nothing on the page calls pieces he has not bought his")
-        self.assertEqual(page.count("Not for me</button>"), page.count('<div class="yes-box"') - 1, "the others keep theirs")
+        self.assertEqual(page.count("Not for me</button>"), page.count('<div class="yes-box"'), "every outfit on offer has one")
         # Its Buy page, over what its pieces cost and the buttons to buy them: it adds nothing to his list or total.
         buy = read(self.page("/outfits/buy", at=small.sig))
         said = (f"All {n} pieces are in your wardrobe already, so this outfit adds nothing to your shopping list or "
@@ -378,6 +378,24 @@ class SayingYes(YesCase):
                          + self.its_pieces(small) + " Undo$")
         self.assertEqual(selection.build().mine.total, total)
 
+    def test_with_his_whole_plan_in_his_wardrobe_he_can_still_say_no(self):
+        # Once every piece of his plan is in his wardrobe, no outfit adds anything. Each still has its "Not for me",
+        # and a no works as on any other: that outfit is not offered again. (Until 31 Dec 2026 none had one.)
+        for _ in range(40):
+            w = selection.build()
+            more = next((o for o in (outfits.find_by_sig(w, sig) for sig in self.offered()) if not yes.adds(w, o).all_yours), None)
+            if more is None:
+                break
+            self.say_yes(more)
+        page = self.page("/outfits")
+        boxes = page.count('<div class="yes-box"')
+        self.assertGreater(boxes, 1)
+        self.assertEqual(page.count("<span>Save to My outfits</span>"), boxes, "nothing is left to add")
+        self.assertEqual(page.count("Not for me</button>"), boxes)
+        sig = self.offered()[0]
+        self.assertEqual(self.client.post("/outfits/no", data={"sig": sig}).status_code, 302)
+        self.assertNotIn(sig, self.offered())
+
     def test_an_outfit_of_pieces_he_owns_he_can_already_wear(self):
         # The capsule's promise come true, said as such (review N6): every piece is one he owns ("I already own
         # this"), so he can wear it today. Its yes saves it to My outfits; there is nothing to buy on its Buy page.
@@ -394,7 +412,7 @@ class SayingYes(YesCase):
         box = re.search(rf'<div class="yes-box" data-answer>.*?id="save-{key}".*?</div>\s*</div>', page, re.S).group(0)
         self.assertIn(f"<p class=\"adds\">You can already wear this: all {n} pieces are yours</p>", box)
         self.assertIn("<span>Save to My outfits</span>", box)
-        self.assertNotIn("Not for me", box)
+        self.assertIn("Not for me", box)
         buy = read(self.page("/outfits/buy", at=outfit.sig))
         self.assertIn(f"You can already wear this: all {n} pieces are yours. Save it to keep it among your outfits.", buy)
         self.assertIn("Nothing to buy: you own every piece of this outfit.", buy)
