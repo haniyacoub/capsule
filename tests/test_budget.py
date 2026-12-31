@@ -468,12 +468,12 @@ def choices(page: str) -> list[tuple[str, bool, str]]:
 
 
 class TheFiveChoices(AppCase):
-    """Profile's Budget tab and the welcome's step 2: Starter 150 € · Basic 300 € · Solid 600 € · Full 1,000 €+ · Other
+    """The budget's page and the welcome's step 2: Starter 150 € · Basic 300 € · Solid 600 € · Full 1,000 €+ · Other
     amount, each preset with about how many pieces it plans for his kinds (capsule's own rule), and where a kind waits
     at it, the budget that kind joins at."""
 
     def test_each_preset_says_what_it_plans_for_his_kinds(self):
-        page = self.client.get("/profile").get_data(as_text=True)
+        page = self.client.get("/budget").get_data(as_text=True)
         self.assertEqual(capsule.presets(), {"Starter": 150, "Basic": 300, "Solid": 600, "Full": 1000})
         self.assertEqual(choices(page), [
             ("150", False, "Starter 150 € about 7 pieces Office joins at about 206 €"),
@@ -493,17 +493,17 @@ class TheFiveChoices(AppCase):
 
     def test_the_counts_follow_what_he_dresses_for_and_his_ticks(self):
         profile_mod.save({**profile_mod.load(), "use": "office"})
-        self.assertEqual([label for _, _, label in choices(self.client.get("/profile").get_data(as_text=True))][:4],
+        self.assertEqual([label for _, _, label in choices(self.client.get("/budget").get_data(as_text=True))][:4],
                          ["Starter 150 € about 4 pieces", "Basic 300 € about 6 pieces", "Solid 600 € about 9 pieces",
                           "Full 1,000 €+ about 15 pieces"])      # one kind: none waits
         profile_mod.save({**profile_mod.load(), "use": "both", "shoes": False})
-        starter = choices(self.client.get("/profile").get_data(as_text=True))[0][2]
+        starter = choices(self.client.get("/budget").get_data(as_text=True))[0][2]
         self.assertTrue(starter.startswith("Starter 150 € about "), starter)
         self.assertNotIn("joins", starter, "without shoes the office's first pieces fit at 103 €")
         self.assertEqual(capsule.joins_at(profile_mod.load()), {"office": 103})
 
     def test_radio_buttons_with_labels_and_the_field_other_amount_opens(self):
-        page = self.client.get("/profile").get_data(as_text=True)
+        page = self.client.get("/budget").get_data(as_text=True)
         pick = re.search(r'<fieldset class="budget-pick" aria-describedby="budget-for">\s*<legend>For the whole '
                          r'wardrobe</legend>.*?</fieldset>', page, re.S).group(0)
         self.assertEqual(pick.count('type="radio" name="budget_choice"'), 5, "each a native radio button in its label")
@@ -524,11 +524,11 @@ class TheFiveChoices(AppCase):
         self.assertEqual((profile_mod.load()["budget"], profile_mod.budget_known()), (600, True))
         self.assertEqual(saved.headers["Location"], "/outfits", "a new budget plans the wardrobe: shown on the model")
         self.assertEqual(capsule.count(db.list_slots()), 12)
-        page = self.client.get("/profile").get_data(as_text=True)
+        page = self.client.get("/budget").get_data(as_text=True)
         self.assertEqual([value for value, on, _ in choices(page) if on], ["600"])
         self.client.post("/profile", data=answers_form(budget_choice="other", budget="450"))
         self.assertEqual(profile_mod.load()["budget"], 450)
-        page = self.client.get("/profile").get_data(as_text=True)
+        page = self.client.get("/budget").get_data(as_text=True)
         self.assertEqual([value for value, on, _ in choices(page) if on], ["other"])
         self.assertIn('id="budget" name="budget" min="0" inputmode="numeric" value="450"', page)
         self.assertIn(f"At 450 €: about {capsule.pieces_at(profile_mod.load(), 450)} pieces.",
@@ -536,7 +536,7 @@ class TheFiveChoices(AppCase):
         # "Other amount" with nothing in its field: no budget (what the line under the choices says to do).
         self.client.post("/profile", data=answers_form(budget_choice="other", budget=""))
         self.assertFalse(profile_mod.budget_known())
-        self.assertEqual([value for value, on, _ in choices(self.client.get("/profile").get_data(as_text=True)) if on],
+        self.assertEqual([value for value, on, _ in choices(self.client.get("/budget").get_data(as_text=True)) if on],
                          [], "nothing chosen while he has no budget")
         # A form without the choices (an older page) is read as before: its field.
         self.client.post("/profile", data=answers_form(budget="350"))
@@ -571,8 +571,8 @@ class BudgetShapesThePlan(AppCase):
     def test_an_edited_plan_stays_and_the_line_offers_to_start_over(self):
         self.client.post("/slots/add", data={"name": "", "category": "overshirt", "colour": "rust", "qty": "1"})
         before = db.list_slots()
-        saved = self.client.post("/profile", data=answers_form(budget_choice="1000", budget="", tab="budget"))
-        self.assertTrue(saved.headers["Location"].endswith("/profile#budget"), "it stays on the tab it was sent from")
+        saved = self.client.post("/profile", data=answers_form(budget_choice="1000", budget="", tab="stores"))
+        self.assertTrue(saved.headers["Location"].endswith("/profile#stores"), "it stays on the tab it was sent from")
         self.assertEqual(db.list_slots(), before, "the plan is exactly as he edited it")
         self.assertEqual(profile_mod.load()["budget"], 1000, "the budget itself is saved")
         page = self.client.get("/profile").get_data(as_text=True)
@@ -624,7 +624,7 @@ class ThePlanPageSays(PlanPage):
         self.assertEqual(self.line(), "Planned for everyday and the office, for 300 € until you set your budget: "
                                       "9 pieces.")
         page = self.client.get("/slots").get_data(as_text=True)
-        self.assertIn('until you <a href="/profile#budget">set your budget</a>', page)
+        self.assertIn('until you <a href="/budget">set your budget</a>', page)
 
     def test_a_plan_that_is_not_what_his_answers_plan_says_what_they_would(self):
         self.save("300")

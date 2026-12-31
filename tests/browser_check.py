@@ -175,9 +175,12 @@ _shipped_rules = looks.load_rules
 AUTO = [True]
 
 
+ON_YES = [False]     # an outfit drawn as it is added: only in the step about it, or each yes would add to `asked`
+
+
 def drawn_by_themselves() -> dict:
     rules = _shipped_rules()
-    return {**rules, "pictures": {**rules["pictures"], "auto": AUTO[0]}}
+    return {**rules, "pictures": {**rules["pictures"], "auto": AUTO[0], "on_yes": ON_YES[0]}}
 
 
 looks.load_rules = drawn_by_themselves
@@ -427,8 +430,17 @@ def run(base: str) -> None:
             return where_page.evaluate("""() => [...document.querySelectorAll('main p')]
                 .map(p => p.textContent.replace(/\\s+/g, ' ').trim()).filter(t => /example/i.test(t))""")
 
+        def adjust(where_page) -> None:
+            """My wardrobe's "Adjust" opened, where the price levels and the quality are."""
+            if where_page.locator(".adjust:not([open])").count():
+                where_page.locator(".adjust > summary").click()
+
         def open_tab(where_page, name: str) -> None:
-            """A tab of Profile opened the way a customer does: by tapping it. Its controls then show, the others not."""
+            """A section of Profile opened the way a customer does: by tapping it. Its controls then show, the others not.
+            (On a phone the four are a menu, and an open one has the way back over it.)"""
+            name = {"you": "style", "colours": "style", "body": "model"}.get(name.lower(), name)
+            if where_page.locator("[data-cc-back]").is_visible():
+                where_page.locator("[data-cc-back]").click()
             where_page.locator(f"#tab-{name.lower()}").click()
             expect(where_page.locator(f"#tab-{name.lower()}")).to_have_attribute("aria-selected", "true")
             expect(where_page.locator(f"#panel-{name.lower()}")).to_be_visible()
@@ -438,7 +450,7 @@ def run(base: str) -> None:
             Whatever is chosen already is cleared first (a liked colour takes two taps, one to avoid a single tap),
             then each liked colour is tapped once, most important first, and each to avoid twice. The two hidden
             fields the taps fill in must then name them in that order, as typing them would."""
-            if where_page.locator("#tab-colours").get_attribute("aria-selected") != "true":
+            if where_page.locator("#tab-style").get_attribute("aria-selected") != "true":
                 open_tab(where_page, "colours")
             for _ in range(60):
                 chosen = where_page.locator(".swatch[aria-pressed=true]")
@@ -491,7 +503,7 @@ def run(base: str) -> None:
             answers = page.locator(f"{first} .answer")
             assert answers.locator("button.btn.yes").inner_text().startswith("Add to my wardrobe"), "no 'Add to my wardrobe' on the first outfit"
             assert answers.locator("button.quiet").inner_text() == "Not for me", "no 'Not for me' on the first outfit"
-            for url, words in (("/", "Your wardrobe is empty. It holds the pieces of the outfits you say yes to."),
+            for url, words in (("/", "Your wardrobe is empty. It holds the outfits you add, and the pieces to buy for them."),
                                ("/list", "Nothing on your list yet. It lists the pieces of the outfits you say yes to.")):
                 page.goto(base + url, wait_until="networkidle")
                 said = page.locator("main").inner_text()
@@ -636,7 +648,7 @@ def run(base: str) -> None:
                 other.wait_for_load_state("networkidle")
                 other.goto(base + "/", wait_until="networkidle")      # log-in opens the outfits; the pieces are listed here
                 slot = other.locator("a[href^='/slot/']").first.get_attribute("href")
-                for path in ("/", "/slots", slot, "/outfits", "/outfits?occasion=saved", "/list", "/profile", "/account"):
+                for path in ("/", "/slots", slot, "/outfits", "/outfits?occasion=saved", "/list", "/budget", "/profile", "/account"):
                     measure(path)
                 context.close()
             assert not wide, "wider than the screen: " + "; ".join(wide)
@@ -656,14 +668,15 @@ def run(base: str) -> None:
                 tabs = other.locator("nav.tabs a")
                 names = [name.strip() for name in tabs.all_inner_texts()]
                 lefts = [tabs.nth(i).bounding_box()["x"] for i in range(tabs.count())]
-                assert names == ["Outfits", "Wardrobe", "Shopping", "Profile"] and lefts == sorted(lefts), \
+                assert names == ["Outfits", "My wardrobe", "Profile"] and lefts == sorted(lefts), \
                     f"the tabs at {width}px read {names}"
-                tabs.filter(has_text="Wardrobe").click()
+                tabs.filter(has_text="My wardrobe").click()
                 other.wait_for_url(base + "/")
+                adjust(other)
                 other.locator("main a", has_text="Edit the plan").click()
                 other.wait_for_url(base + "/slots")
                 lit = other.locator("nav.tabs a[aria-current=page]").all_inner_texts()
-                assert lit == ["Wardrobe"], f"on the plan the tab marked as current is {lit}, not Wardrobe"
+                assert lit == ["My wardrobe"], f"on the plan the tab marked as current is {lit}, not My wardrobe"
                 other.locator(".brand").click()
                 other.wait_for_url(base + "/outfits")
                 context.close()
@@ -966,7 +979,7 @@ def run(base: str) -> None:
             # The name is Stilsmith, two letters longer than the old one. On the narrowest phone (320px), a usual one
             # (390px) and a computer, for a visitor and for a customer: every page's title and the wordmark say
             # Stilsmith, the wordmark is on one line, whole, and touches nothing else in the header, and "Log in",
-            # "Create account", "Account" and the tabs keep their words on one line each.
+            # "Create account", the budget and the tabs keep their words on one line each.
             measure = """() => document.fonts.ready.then(() => {
                 const lines = el => { const tops = new Set(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
                     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
@@ -974,7 +987,7 @@ def run(base: str) -> None:
                         [...range.getClientRects()].filter(r => r.width > 0).forEach(r => tops.add(Math.round(r.top))); }
                     return tops.size; };     // the lines its words take (a sign beside them, such as About's, is none)
                 const brand = document.querySelector('header.top .brand'), b = brand.getBoundingClientRect();
-                const others = [...document.querySelectorAll('header.top .public-nav a, header.top .account-link, nav.tabs a')]
+                const others = [...document.querySelectorAll('header.top .public-nav a, header.top .top-budget, nav.tabs a')]
                     .filter(el => el.getBoundingClientRect().width > 0);
                 return {title: document.title, text: brand.textContent.trim(), lines: lines(brand),
                         cut: brand.scrollWidth > brand.clientWidth + 1,
@@ -1015,16 +1028,60 @@ def run(base: str) -> None:
             # took from its own cache.
             page.goto(base + "/outfits", wait_until="networkidle")
             heard.clear()
-            for name in ("Wardrobe", "Shopping", "Profile", "Outfits"):
+            for name in ("My wardrobe", "Profile", "Outfits"):
                 page.locator("nav.tabs a", has_text=name).click()
                 page.wait_for_load_state("networkidle")
             kept = ("/static/app.css", "/static/app.js", "/static/vendor/", "/static/fonts/")
             again = sorted({path for path in heard if path.startswith(kept)})
-            assert "/list" in heard and "/profile" in heard, f"the tabs were not followed: {heard}"
+            assert "/" in heard and "/profile" in heard, f"the tabs were not followed: {heard}"
             assert not again, f"moving between tabs asked the server again for {again}"
+
+        def three_tabs():
+            # Outfits says the budget, on a phone too (in the header, as the picture is the screen there), and a tap
+            # changes it. An outfit he adds is drawn without another tap, and My wardrobe shows it first, on the model;
+            # under it the pieces store by store, each with its button to the store.
+            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            who = "threetabs@example.com"
+            view = context.new_page()
+            ON_YES[0], auto, AUTO[0] = True, AUTO[0], False
+            try:
+                view.goto(base + "/signup", wait_until="networkidle")
+                view.fill("input[name=email]", who)
+                view.fill("input[name=password]", PASSWORD)
+                view.click("button:has-text('Create account')")
+                view.wait_for_url(base + "/welcome")
+                skip_the_welcome(view)
+                view.goto(base + "/outfits", wait_until="networkidle")
+                assert view.locator(".top-budget").inner_text() == "Set a budget", "no budget in the header"
+                view.locator(".top-budget").tap()
+                view.wait_for_url(base + "/budget")
+                view.locator("label:has(input[name=budget_choice][value='600'])").tap()
+                with view.expect_navigation(wait_until="networkidle"):
+                    view.locator(".budget-form button").tap()
+                assert " ".join(view.locator(".top-budget").inner_text().split()) == "Budget 600 €", view.locator(".top-budget").inner_text()
+                before = len(asked)
+                with view.expect_navigation(wait_until="networkidle"):
+                    view.locator(".yes:visible").first.tap()
+                view.goto(base + "/", wait_until="networkidle")
+                view.wait_for_selector(".mine-card .mine-pic > img", timeout=15000)
+                assert len(asked) == before + 1, "adding one outfit asked for more or less than one picture"
+                seen = view.evaluate("""() => { const card = document.querySelector('.mine-card').getBoundingClientRect(),
+                    img = document.querySelector('.mine-pic > img');
+                    return {first: card.bottom < document.getElementById('wardrobe-body').getBoundingClientRect().top,
+                            onScreen: card.top < innerHeight / 2, loaded: img.complete && img.naturalWidth > 0,
+                            label: document.querySelector('.mine-pic .ai-chip').textContent, cards: document.querySelectorAll('.slot').length,
+                            go: document.querySelectorAll('.slot .buy-go').length}; }""")
+                assert seen["first"] and seen["onScreen"] and seen["loaded"] and seen["label"] == "AI picture", f"My wardrobe: {seen}"
+                assert seen["cards"] == seen["go"] > 1, f"a piece without its button to the store: {seen}"
+            finally:
+                ON_YES[0], AUTO[0] = False, auto
+                context.close()
+                delete_a_steps_customer(who)
 
         def price_levels():
             page.goto(base + "/", wait_until="networkidle")
+            assert not page.locator(".levels").is_visible(), "the price levels show before Adjust is pressed"
+            adjust(page)
             assert page.locator(".levels small").count() == 6, "six choices, each with its total"
             cheapest = total()
             page.locator(".levels label", has_text="Top").click()
@@ -1042,6 +1099,7 @@ def run(base: str) -> None:
             # row of six on a computer, the quality slider below them, every name and amount inside its cell, and
             # the amounts in full colour (faded, they read at 2.9:1, under the 4.5:1 that small text needs).
             page.goto(base + "/", wait_until="networkidle")
+            adjust(page)
             for width, shape in ((320, [3, 2]), (1280, [6, 1])):
                 page.set_viewport_size({"width": width, "height": 860})
                 seen = page.evaluate("""() => {
@@ -3426,12 +3484,12 @@ def run(base: str) -> None:
                 page.locator(f'.pick input[name="{group}"][value="{value}"]').check(force=True)
             assert page.locator("[data-figure-words]").inner_text() == "180 cm, athletic build, any skin tone, short brown hair", \
                 f"the figure is said as {page.locator('[data-figure-words]').inner_text()!r}"
-            page.click("button:has-text('Save profile')")
+            page.click("button:has-text('Save')")
             page.wait_for_load_state("networkidle")
             assert page.url.endswith("/profile#model"), f"the model was saved to {page.url}"
-            expect(page.locator("#tab-body")).to_have_attribute("aria-selected", "true")
+            expect(page.locator("#tab-model")).to_have_attribute("aria-selected", "true")
             assert page.locator("[data-figure-words]").inner_text().startswith("180 cm, athletic build"), "the figure forgot the model"
-            words = page.locator("#model").inner_text()
+            words = " ".join(page.locator("#model").text_content().split())     # (some of it is folded away)
             assert "in his thirties" in words and "athletic build" in words, "the choices are not described back"
             in_view("#model .flash", "Model saved")
             before = len(asked)
@@ -3475,13 +3533,13 @@ def run(base: str) -> None:
                     return {under: n.top > w.top + 10 && n.bottom > w.bottom, inside: n.bottom <= s.bottom + 1}; }""")
                 assert box == {"under": True, "inside": True}, f"the sketch note's place: {box}"
                 open_tab(other, "body")
-                said = other.locator("#model").inner_text()
+                said = " ".join(other.locator("#model").text_content().split())     # (folded: "What is sent to …")
                 assert "These words go to Google with each picture" in said and "never as numbers" in said, \
                     "the Body tab does not say what goes to the image service"
                 average = other.evaluate("document.querySelector('[data-figure] [data-part=tee]').getAttribute('d')")
 
                 open_tab(other, "sizes")
-                assert "They go to Google with each picture as a few words about your body" in other.locator("#panel-sizes").inner_text(), \
+                assert "They go to Google with each picture as a few words about your body" in " ".join(other.locator("#panel-sizes").text_content().split()), \
                     "the measurements do not say that they reach the image service as words"
                 other.fill("input[name=height_cm]", "172")
                 other.fill("input[name=weight_kg]", "95")
@@ -3491,7 +3549,7 @@ def run(base: str) -> None:
                 heavy = other.evaluate("document.querySelector('[data-figure] [data-part=tee]').getAttribute('d')")
                 assert heavy != average, "the drawn figure did not take the build of the new weight"
                 before = len(asked)
-                other.click("button:has-text('Save profile')")
+                other.click("button:has-text('Save')")
                 other.wait_for_url(base + "/outfits")
                 other.wait_for_load_state("networkidle")
                 assert "Your model now follows your new measurements" in " ".join(other.locator("main > .flash").all_inner_texts()), \
@@ -3513,7 +3571,7 @@ def run(base: str) -> None:
                     "the server and the page draw different figures for the same body"
                 open_tab(other, "body")
                 assert "Described to the AI as: “an adult man (a little shorter than average, heavy build with a full stomach)”" \
-                    in other.locator("#model").inner_text(), "the words that are sent are not shown"
+                    in " ".join(other.locator("#model").text_content().split()), "the words that are sent are not shown"
                 # A build chosen in the menu wins over the one worked out, in the figure at once.
                 other.locator('.pick input[name="build"][value="slim"]').check(force=True)
                 expect(figure_words).to_have_text("172 cm, slim build, any skin tone, any hair")
@@ -3526,7 +3584,7 @@ def run(base: str) -> None:
                 other.fill("input[name=weight_kg]", "78")
                 expect(figure_words).to_have_text("180 cm, any build, any skin tone, any hair")
                 before = len(asked)
-                other.click("button:has-text('Save profile')")
+                other.click("button:has-text('Save')")
                 other.wait_for_load_state("networkidle")
                 other.goto(base + "/outfits", wait_until="networkidle")
                 other.wait_for_selector(f"{first} .look-pic img")
@@ -3540,6 +3598,7 @@ def run(base: str) -> None:
             chosen = "[data-photo-form] input[type=file]"
             note = "[data-photo-form] [data-photo-ready]"
             page.goto(base + "/profile", wait_until="networkidle")
+            open_tab(page, "model")
 
             # A file the browser cannot open as a picture, named like an iPhone's photo: said at once, nothing sent.
             unreadable = HOME / "IMG_0042.HEIC"
@@ -3614,6 +3673,7 @@ def run(base: str) -> None:
                 "after his yes the large picture is gone, or the question is still there"
             take_out(page, mine)        # his wardrobe as it was
             page.goto(base + "/profile", wait_until="networkidle")
+            open_tab(page, "model")
             page.click("button:has-text('Delete my photo')")
             page.wait_for_load_state("networkidle")
             assert page.locator(".me img").count() == 0, "the photo is still shown after deleting it"
@@ -3642,7 +3702,7 @@ def run(base: str) -> None:
             photo.write_bytes(picture(600, 800, (150, 130, 120)))
 
             def choose_photo():
-                open_tab(other, "you")
+                open_tab(other, "model")
                 other.set_input_files("[data-photo-form] input[type=file]", str(photo))
                 other.wait_for_selector("[data-photo-form] [data-photo-ready]:not(.bad) img:not([hidden])")
                 other.check("[data-photo-form] input[name=agree]")
@@ -3658,21 +3718,21 @@ def run(base: str) -> None:
                 other.wait_for_load_state("networkidle")
 
                 other.goto(base + "/profile", wait_until="networkidle")
-                budget = other.input_value("#budget")
-                open_tab(other, "budget")
-                other.fill("#budget", str(int(budget) + 111))
+                weight = other.input_value("input[name=weight_kg]")
+                open_tab(other, "sizes")
+                other.fill("input[name=weight_kg]", str(int(weight) + 11))
                 other.evaluate("() => { window.stayed = true; }")
                 choose_photo()
                 with other.expect_event("dialog"):
                     other.click("[data-photo-form] button")
-                assert said == [question], f"with the budget changed, 'Use this photo' asked {said}"
+                assert said == [question], f"with the weight changed, 'Use this photo' asked {said}"
                 assert other.evaluate("() => window.stayed === true") and other.locator(".me img").count() == 0, \
                     "told no, the photo was sent all the same"
-                assert other.input_value("#budget") == str(int(budget) + 111), "told no, the changed budget is gone"
+                assert other.input_value("input[name=weight_kg]") == str(int(weight) + 11), "told no, the changed weight is gone"
 
-                # A colour swatch tapped is a change too (the budget back as it was), and so is a choice of the model's.
-                open_tab(other, "budget")
-                other.fill("#budget", budget)
+                # A colour swatch tapped is a change too (the weight back as it was), and so is a choice of the model's.
+                open_tab(other, "sizes")
+                other.fill("input[name=weight_kg]", weight)
                 pick_colours(other, profile_mod.EXAMPLE["liked"], ["mustard"])
                 choose_photo()
                 with other.expect_event("dialog"):
@@ -3699,7 +3759,7 @@ def run(base: str) -> None:
                 assert len(said) == 4 and other.locator(".me img").count() == 1, "told yes, the photo was not saved"
                 assert other.locator('.pick input[name="build"]:checked').get_attribute("value") == build, \
                     "the change left unsaved was saved after all"
-                assert other.input_value("#budget") == budget and other.input_value("input[name=refused]") == "", \
+                assert other.input_value("input[name=weight_kg]") == weight and other.input_value("input[name=refused]") == "", \
                     "the changes left unsaved were saved after all"
                 other.click("button:has-text('Delete my photo')")
                 other.wait_for_load_state("networkidle")
@@ -3708,14 +3768,14 @@ def run(base: str) -> None:
                 # which later steps rely on; a profile saved from a tab comes back to it, see the unit tests.)
                 open_tab(other, "body")
                 other.locator('.pick input[name="build"][value="slim"]').check(force=True)
-                other.click("button:has-text('Save profile')")
+                other.click("button:has-text('Save')")
                 other.wait_for_load_state("networkidle")
-                assert len(said) == 4, f"'Save profile' asked {said[4:]}"
+                assert len(said) == 4, f"'Save' asked {said[4:]}"
                 assert other.url.endswith("/profile#model"), f"after Save the page is at {other.url}"
-                expect(other.locator("#tab-body")).to_have_attribute("aria-selected", "true")
+                expect(other.locator("#tab-model")).to_have_attribute("aria-selected", "true")
                 assert other.locator('.pick input[name="build"]:checked').get_attribute("value") == "slim", "Save did not keep the model"
                 other.locator(f'.pick input[name="build"][value="{build}"]').check(force=True)
-                other.click("button:has-text('Save profile')")
+                other.click("button:has-text('Save')")
                 other.wait_for_load_state("networkidle")
                 assert len(said) == 4 and other.locator('.pick input[name="build"]:checked').get_attribute("value") == build
             finally:
@@ -3751,78 +3811,44 @@ def run(base: str) -> None:
                 a_customer_from_before(phone)
                 phone.goto(base + "/profile", wait_until="networkidle")
 
-                # The tabs: a tablist, the first open, the others' controls hidden.
+                # Four sections, first as a menu: each with what it holds now, no figure and no controls beside them.
                 tabs = phone.get_by_role("tab")
-                assert tabs.all_inner_texts() == ["You", "Body", "Sizes", "Colours", "Budget", "Stores"], \
-                    f"the tabs: {tabs.all_inner_texts()}"
-                expect(phone.get_by_role("tab", name="You")).to_have_attribute("aria-selected", "true")
-                assert phone.locator(".cc-panel:visible").evaluate_all("ps => ps.map(p => p.dataset.tab)") == ["you", "you", "you"], \
-                    "other tabs' controls show beside the first tab's"
-                # By keyboard: the arrow keys move between the tabs and open them (round from the last to the first),
-                # Home and End go to the ends, and Tab goes from the open tab into its controls.
-                phone.focus("#tab-you")
-                walked = []
-                for key in ("ArrowRight", "ArrowRight", "End", "ArrowRight", "ArrowLeft", "Home", "ArrowLeft"):
-                    phone.keyboard.press(key)
-                    walked.append(phone.evaluate("""() => [document.activeElement.id,
-                        document.querySelector('[role=tab][aria-selected=true]').id,
-                        [...document.querySelectorAll('.cc-panel')].filter(p => !p.hidden).map(p => p.id).join(' ')]"""))
-                expected = [("tab-body", "panel-body"), ("tab-sizes", "panel-sizes"), ("tab-stores", "panel-stores"),
-                            ("tab-you", "panel-you style-panel photo-panel"), ("tab-stores", "panel-stores"),
-                            ("tab-you", "panel-you style-panel photo-panel"), ("tab-stores", "panel-stores")]
-                assert walked == [[tab, tab, panel] for tab, panel in expected], f"the arrow keys went {walked}"
-                assert phone.evaluate("location.hash") == "#stores", "the address does not keep the open tab"
-                phone.keyboard.press("Tab")
-                assert phone.evaluate("() => document.activeElement.closest('.cc-panel').id") == "panel-stores", \
-                    "Tab does not go from the open tab into its controls"
-                assert phone.evaluate("() => [document.activeElement.name, document.activeElement.value]") == ["stores", "cos"]
-                open_tab(phone, "budget")
-                phone.keyboard.press("Tab")
-                # (The Budget tab's controls start with its five choices: Tab reaches the one chosen, his own amount.)
-                assert phone.evaluate("() => [document.activeElement.name, document.activeElement.value, "
-                                      "document.activeElement.closest('.cc-panel').id]") == ["budget_choice", "other", "panel-budget"], \
-                    "Tab from the Budget tab does not reach the budget chosen"
-
-                # On a phone the middle takes about 40% of the screen and stays at the top with the tabs under it while
-                # the controls scroll (every tab reaches that far); Save is in view at the bottom, above the tab bar,
-                # wherever the controls are: once the page is scrolled to them, and on the first screen whenever the
-                # controls' card starts high enough for it. It is never over the tabs: on a first screen where the card
-                # starts lower, Save rides on its top edge, under the tabs (a tab tapped there brings the controls up,
-                # checked below on three phones).
-                def placed() -> dict:
-                    return phone.evaluate("""() => {
-                        const box = s => document.querySelector(s).getBoundingClientRect();
-                        const save = document.querySelector('.cc-save .btn'), b = save.getBoundingClientRect();
-                        const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-                        const card = document.querySelector('.cc-side'), bar = document.querySelector('.cc-save');
-                        const room = box('.cc-side').top + parseFloat(getComputedStyle(card).borderTopWidth)
-                            + parseFloat(getComputedStyle(card).paddingTop) + parseFloat(getComputedStyle(bar).marginTop)
-                            + bar.getBoundingClientRect().height;      // where Save's foot is when it rides on the card's top
-                        return {stageTop: box('.cc-stage').top, stage: box('.cc-stage').height, tabsTop: box('.cc-tabs').top,
-                                tabsBottom: box('.cc-tabs').bottom, saveTop: box('.cc-save').top, saveBottom: b.bottom,
-                                saveSeen: save.contains(top), bar: box('nav.tabs').top, h: innerHeight,
-                                fits: room <= box('nav.tabs').top, past: scrollY >= document.querySelector('.cc').offsetTop};
-                    }""")
-                for name in ("you", "body", "sizes", "colours", "budget", "stores"):
-                    open_tab(phone, name)
-                    for scrolled in (0, 900):
+                assert tabs.locator("span").all_inner_texts() == ["Sizes", "Style", "Stores", "My model"], \
+                    f"the sections: {tabs.all_inner_texts()}"
+                assert all(tabs.locator("small").all_inner_texts()), "a section does not say what it holds"
+                assert not phone.locator(".cc-panel:visible").count() and not phone.locator(".cc-stage").is_visible(), \
+                    "controls or the figure show beside the menu"
+                assert phone.locator(".cc-account a").get_attribute("href") == "/account"
+                # Each opens on its own, with the way back over it: the page's own, and the phone's Back.
+                panels = {"sizes": ["panel-sizes"], "style": ["panel-style", "style-panel"], "stores": ["panel-stores"],
+                          "model": ["panel-model", "photo-panel"]}
+                for name, controls in panels.items():
+                    phone.locator(f"#tab-{name}").tap()
+                    assert phone.locator(".cc-panel:visible").evaluate_all("ps => ps.map(p => p.id)") == controls, name
+                    assert phone.locator(".cc-stage").is_visible() == (name == "model"), f"{name}: the figure"
+                    assert phone.evaluate("location.hash") == f"#{name}", "the address does not keep the open section"
+                    expect(phone.locator("[data-cc-back]")).to_be_focused()
+                    for scrolled in (0, 900):       # Save is always in reach, above the tab bar, and so is the way back
                         phone.evaluate(f"() => window.scrollTo(0, {scrolled})")
-                        seen = placed()
-                        assert seen["saveTop"] >= seen["tabsBottom"] - 1, f"{name} at {scrolled}: Save is over the tabs {seen}"
-                        if seen["past"] or seen["fits"]:
-                            assert seen["saveSeen"] and seen["saveBottom"] <= seen["bar"] + 1, f"{name} at {scrolled}: Save is hidden {seen}"
-                        if scrolled:
-                            assert seen["past"], f"{name}: the page cannot be scrolled to where the middle stays at the top {seen}"
-                        if seen["past"]:
-                            assert seen["stageTop"] == 0 and abs(seen["tabsTop"] - seen["stage"]) < 1, \
-                                f"{name}: the middle and the tabs do not stay at the top {seen}"
-                    assert 0.35 * seen["h"] <= seen["stage"] <= 0.45 * seen["h"], f"the middle is {seen['stage']}px of {seen['h']}"
-                phone.evaluate("() => window.scrollTo(0, 0)")
+                        seen = phone.evaluate("""() => {
+                            const save = document.querySelector('.cc-save .btn'), b = save.getBoundingClientRect();
+                            const back = document.querySelector('.cc-back').getBoundingClientRect();
+                            const bar = document.querySelector('nav.tabs').getBoundingClientRect();
+                            return {save: save.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)),
+                                    clear: b.bottom <= bar.top + 1, back: back.top >= 0 && back.bottom < innerHeight / 2,
+                                    wide: document.documentElement.scrollWidth <= innerWidth}; }""")
+                        assert all(seen.values()), f"{name} at {scrolled}: {seen}"
+                    if name == "sizes":
+                        phone.go_back()
+                    else:
+                        phone.locator("[data-cc-back]").tap()
+                    expect(tabs.first).to_be_visible()
+                    assert not phone.locator(".cc-side").is_visible(), f"{name}: Back does not lead to the four sections"
 
                 # The figure changes at once for each height, build, skin and hair choice (with "reduce motion" asked
                 # for, without moving): measured on the drawing itself.
                 open_tab(phone, "body")
-                pick = lambda group, value: phone.locator(f'.pick input[name="{group}"][value="{value}"]').check(force=True)  # noqa: E731
+                pick = lambda group, value: phone.locator(f'.pick input[name="{group}"][value="{value}"]').check()  # noqa: E731
                 start = phone.evaluate(figure_state)
                 assert start["words"] == "180 cm, any build, any skin tone, any hair", f"a new customer's figure: {start['words']!r}"
                 heights = {}
@@ -3837,12 +3863,15 @@ def run(base: str) -> None:
                 open_tab(phone, "sizes")
                 own = {}
                 for cm in ("150", "180", "210"):
+                    open_tab(phone, "sizes")
                     phone.fill("input[name=height_cm]", cm)
+                    open_tab(phone, "body")                            # (on a phone the figure is with My model)
                     own[cm] = phone.evaluate(figure_state)
                 assert own["150"]["height"] < own["180"]["height"] < own["210"]["height"], \
                     f"the figure's height at 150, 180, 210 cm: {[own[c]['height'] for c in own]}"
                 assert [own[c]["scale"] for c in own] == [round(int(c) / 180, 4) for c in own], [own[c]["scale"] for c in own]
                 assert own["210"]["words"].startswith("210 cm, "), own["210"]["words"]
+                open_tab(phone, "sizes")
                 phone.fill("input[name=height_cm]", "180")
                 open_tab(phone, "body")
                 builds = {}
@@ -3885,7 +3914,7 @@ def run(base: str) -> None:
                     eased.fill("input[name=password]", PASSWORD)
                     eased.click("button:has-text('Log in')")
                     eased.wait_for_load_state("networkidle")
-                    eased.goto(base + "/profile#body", wait_until="networkidle")
+                    eased.goto(base + "/profile#model", wait_until="networkidle")
                     frames = eased.evaluate("""() => new Promise(done => {
                         const path = document.querySelector('.fig-man [data-part="skin"]'), seen = [path.getAttribute('d')];
                         const start = performance.now();
@@ -3901,21 +3930,21 @@ def run(base: str) -> None:
                     moving.close()
 
                 # Links to a place on the page open its tab, also from the page itself (the budget bar on Profile).
-                for anchor, tab in (("budget", "budget"), ("sizes", "sizes"), ("model", "body"), ("colours", "colours"),
-                                    ("stores", "stores")):
+                for anchor, tab in (("sizes", "sizes"), ("model", "model"), ("photo", "model"), ("colours", "style"),
+                                    ("style", "style"), ("stores", "stores")):
                     phone.goto(base + "/outfits", wait_until="domcontentloaded")
                     phone.goto(base + f"/profile#{anchor}", wait_until="networkidle")
                     expect(phone.locator(f"#tab-{tab}"), f"#{anchor} does not open {tab}").to_have_attribute("aria-selected", "true")
                     expect(phone.locator(f"#panel-{tab}")).to_be_visible()
                 open_tab(phone, "you")
                 phone.locator("#summary a").click()
-                expect(phone.locator("#tab-budget"), "the budget bar's link on Profile").to_have_attribute("aria-selected", "true")
+                phone.wait_for_url(base + "/budget")
                 expect(phone.locator("#budget")).to_be_in_viewport()
 
                 # "Your model": the model saved in the Body tab, drawn by AI in the first outfit, in the middle.
-                phone.goto(base + "/profile#body", wait_until="networkidle")
+                phone.goto(base + "/profile#model", wait_until="networkidle")
                 pick("build", "broad")
-                phone.click("button:has-text('Save profile')")
+                phone.click("button:has-text('Save')")
                 phone.wait_for_url(base + "/profile#model")
                 switch = phone.get_by_role("group", name="Show in the middle")
                 expect(phone.locator("[data-model-picture]"), "the picture shows over the drawn figure").to_be_hidden()
@@ -3942,10 +3971,8 @@ def run(base: str) -> None:
             finally:
                 context.close()
 
-            # On a phone's first screen the row of tabs is in view, clear of Save and of the tab bar; and a tab tapped
-            # there brings its controls up: the middle at the top of the screen, the tabs under it, and the tab's first
-            # control under them, in view above Save. On three phones down to 360 x 640 with less motion asked for, and
-            # once with motion allowed (a smooth scroll that ends in the same place).
+            # On three phones down to 360 x 640 the whole menu is in view above the tab bar, and a section tapped there
+            # starts with its first control in view above Save (and once with motion allowed).
             first_control = """name => {
                 const panel = document.getElementById('panel-' + name);
                 const field = panel.querySelector('input:not([type=hidden]), select, textarea, button, .seg label, .pick label');
@@ -3953,8 +3980,7 @@ def run(base: str) -> None:
                 const box = control.getBoundingClientRect(), save = document.querySelector('.cc-save').getBoundingClientRect();
                 const bar = document.querySelector('nav.tabs').getBoundingClientRect();
                 const top = document.elementFromPoint(box.left + Math.min(box.width / 2, 40), box.top + Math.min(box.height / 2, 12));
-                return {stageTop: document.querySelector('.cc-stage').getBoundingClientRect().top,
-                        tabsBottom: document.querySelector('.cc-tabs').getBoundingClientRect().bottom, top: box.top,
+                return {under: document.querySelector('.cc-back').getBoundingClientRect().bottom, top: box.top,
                         height: box.height, shown: Math.min(box.bottom, save.top, bar.top) - box.top,
                         seen: !!top && control.contains(top)};
             }"""
@@ -3975,13 +4001,12 @@ def run(base: str) -> None:
                     small.fill("input[name=password]", PASSWORD)
                     small.click("button:has-text('Log in')")
                     small.wait_for_load_state("networkidle")
-                    for name in ("you", "body", "sizes", "colours", "budget", "stores") if less_motion else ("sizes",):
+                    for name in ("sizes", "style", "stores", "model") if less_motion else ("sizes",):
                         small.goto(base + "/outfits", wait_until="domcontentloaded")
                         small.goto(base + "/profile", wait_until="networkidle")
                         chips = small.evaluate("""() => [...document.querySelectorAll('[role=tab]')].map(tab => {
                             const box = tab.getBoundingClientRect(), x = Math.min(innerWidth - 2, Math.max(1, box.left + box.width / 2));
-                            const under = Math.min(document.querySelector('nav.tabs').getBoundingClientRect().top,
-                                                   document.querySelector('.cc-save').getBoundingClientRect().top);
+                            const under = document.querySelector('nav.tabs').getBoundingClientRect().top;
                             const whole = box.bottom <= under + 0.5 && [box.top + 3, box.top + box.height / 2, box.bottom - 3]
                                 .every(y => { const top = document.elementFromPoint(x, y); return !!top && tab.contains(top); });
                             return [tab.id, whole];
@@ -3993,8 +4018,7 @@ def run(base: str) -> None:
                         small.locator(f"#tab-{name}").tap()
                         small.evaluate(settled)
                         seen = small.evaluate(first_control, name)
-                        assert abs(seen["stageTop"]) < 1 and seen["top"] >= seen["tabsBottom"] - 1, \
-                            f"{width}x{height}: {name} tapped on the first screen did not bring its controls up: {seen}"
+                        assert seen["top"] >= seen["under"] - 1, f"{width}x{height}: {name} starts under the way back: {seen}"
                         assert seen["seen"] and seen["shown"] >= min(seen["height"], 40) - 0.5, \
                             f"{width}x{height}: {name}'s first control is not in view above Save: {seen}"
                 finally:
@@ -4012,26 +4036,26 @@ def run(base: str) -> None:
                 desk.click("button:has-text('Log in')")
                 desk.wait_for_load_state("networkidle")
                 desk.goto(base + "/profile", wait_until="networkidle")
-                for name in ("you", "body", "sizes", "colours", "budget", "stores"):
+                for name in ("sizes", "style", "stores", "model"):
                     open_tab(desk, name)
                     seen = desk.evaluate("""() => {
                         const box = s => document.querySelector(s).getBoundingClientRect();
                         const tabs = box('.cc-tabs'), stage = box('.cc-stage'), side = box('.cc-side'), save = box('.cc-save .btn');
-                        return {order: tabs.right <= stage.left && stage.right <= side.left, tabsColumn: box('#tab-you').left === box('#tab-budget').left,
+                        return {order: tabs.right <= stage.left && stage.right <= side.left, tabsColumn: box('#tab-style').left === box('#tab-stores').left,
                                 stage: [stage.top, stage.bottom, innerHeight], save: [save.top, save.bottom], under: save.left >= side.left};
                     }""")
                     assert seen["order"] and seen["tabsColumn"] and seen["under"], f"{name}: the computer layout is {seen}"
                     assert seen["stage"][1] <= seen["stage"][2] and seen["save"][1] <= seen["stage"][2], f"{name}: not on the screen {seen}"
-                desk.focus("#tab-budget")
+                desk.focus("#tab-stores")
                 desk.keyboard.press("ArrowUp")
-                expect(desk.locator("#tab-colours")).to_be_focused()
+                expect(desk.locator("#tab-style")).to_be_focused()
                 desk.keyboard.press("ArrowDown")
-                expect(desk.locator("#tab-budget")).to_have_attribute("aria-selected", "true")
+                expect(desk.locator("#tab-stores")).to_have_attribute("aria-selected", "true")
 
                 # In the You tab Save is the last stop by keyboard, after the photo's forms, as it is last on the screen:
                 # Tab goes down the controls and never back up.
-                desk.goto(base + "/profile#you", wait_until="networkidle")
-                desk.focus("#tab-you")
+                desk.goto(base + "/profile#style", wait_until="networkidle")
+                desk.focus("#tab-style")
                 stops = []
                 for _ in range(60):
                     desk.keyboard.press("Tab")
@@ -4040,7 +4064,7 @@ def run(base: str) -> None:
                     if stop is None:
                         break
                     stops.append(stop)
-                assert stops and stops[-1][1] == "Save profile", f"Save is not the last stop in the You tab: {stops[-3:]}"
+                assert stops and stops[-1][1] == "Save", f"Save is not the last stop in Style: {stops[-3:]}"
                 assert [y for y, _ in stops] == sorted(y for y, _ in stops), f"Tab goes back up the controls: {stops}"
 
                 # Where the middle is narrow (a 900px window), the switch over it stays clear of the head of the
@@ -4070,8 +4094,8 @@ def run(base: str) -> None:
                 plain.goto(base + "/profile", wait_until="networkidle")
                 assert not plain.locator("[data-cc-tabs]").is_visible(), "without JavaScript the tabs show, doing nothing"
                 visible = plain.locator(".cc-panel").evaluate_all("ps => ps.map(p => [p.id, p.getBoundingClientRect().height > 0])")
-                assert visible == [[pid, True] for pid in ("panel-you", "panel-body", "panel-sizes", "panel-colours",
-                                                           "panel-budget", "panel-stores", "style-panel", "photo-panel")], \
+                assert visible == [[pid, True] for pid in ("panel-sizes", "panel-style", "panel-stores", "panel-model",
+                                                           "style-panel", "photo-panel")], \
                     f"without JavaScript: {visible}"
                 assert plain.locator("[data-figure]").is_visible(), "the figure is not drawn without JavaScript"
                 assert plain.locator("[data-figure-words]").inner_text() == "180 cm, broad build, any skin tone, any hair"
@@ -4155,7 +4179,7 @@ def run(base: str) -> None:
                 expect(phone.locator("[data-store-said]"), "the line stayed after another store was unticked").to_be_hidden()
                 phone.get_by_role("checkbox", name="Hirmer").tap()
                 expect(phone.locator("[data-store-said]")).to_be_hidden()
-                phone.click("button:has-text('Save profile')")
+                phone.click("button:has-text('Save')")
                 phone.wait_for_url(base + "/outfits")          # a first save shows the outfits
                 told = phone.locator("main > .flash", has_text="Your pieces now come only from COS:")
                 expect(told, "the line about the pieces picked again").to_be_in_viewport()
@@ -4172,7 +4196,7 @@ def run(base: str) -> None:
                 phone.get_by_role("checkbox", name="Weekday", exact=True).tap()
                 phone.get_by_role("checkbox", name="OTTO", exact=True).tap()
                 phone.get_by_role("checkbox", name="JD Sports", exact=True).tap()
-                phone.click("button:has-text('Save profile')")
+                phone.click("button:has-text('Save')")
                 phone.wait_for_url(base + "/profile#stores")
                 expect(phone.locator("#tab-stores")).to_have_attribute("aria-selected", "true")
                 flashes = phone.locator("main > .flash").all_inner_texts()
@@ -4218,7 +4242,7 @@ def run(base: str) -> None:
                 # (Only the four with products are unticked: the five with none yet, left ticked, are not enough.)
                 for box in plain.locator("input[name=stores]:not([data-empty])").all():
                     box.uncheck()
-                plain.click("button:has-text('Save profile')")
+                plain.click("button:has-text('Save')")
                 plain.wait_for_load_state("networkidle")
                 flashes = plain.locator("main > .flash").all_inner_texts()
                 assert "At least one store with products must stay ticked, so your stores stay as they were." in flashes, flashes
@@ -4263,13 +4287,15 @@ def run(base: str) -> None:
                 assert not phone.locator("#example-note").count() and not example_notes(phone), \
                     f"a new account's Profile still speaks of example values: {example_notes(phone)}"
                 notes = [note.text_content().strip() for note in phone.locator("main .not-given").all()]
-                assert [note.split(".")[0] for note in notes] == ["You have not given your sizes yet", "You have not chosen colours yet",
-                                                                  "You have not set a budget yet"], f"what he has not given: {notes}"
+                assert [note.split(".")[0] for note in notes] == ["You have not given your sizes yet", "You have not chosen colours yet"], f"what he has not given: {notes}"
                 pick_colours(phone, ("black", "grey", "white"))
-                open_tab(phone, "budget")
+                phone.click("button:has-text('Save')")
+                phone.wait_for_url(base + "/outfits")
+                phone.goto(base + "/budget", wait_until="networkidle")
+                assert "You have not set one yet" in phone.locator("#budget-says").inner_text(), "the budget he has not given"
                 phone.locator("label:has(input[name=budget_choice][value=other])").click()     # opens its field
                 phone.fill("#budget", "1500")
-                phone.click("button:has-text('Save profile')")
+                phone.click("button:has-text('Save')")
                 phone.wait_for_url(base + "/outfits")
                 phone.wait_for_load_state("networkidle")
                 the_whole_plan_is_his("colours-" + EMAIL)       # the plan of his colours, in his wardrobe
@@ -4335,7 +4361,7 @@ def run(base: str) -> None:
                 phone.fill("input[name=password]", PASSWORD)
                 phone.click("button:has-text('Create account')")
                 a_customer_from_before(phone)
-                phone.goto(base + "/profile#colours", wait_until="networkidle")
+                phone.goto(base + "/profile#style", wait_until="networkidle")
                 grid = phone.evaluate("""() => {
                     const swatches = [...document.querySelectorAll('.swatch')];
                     const top = Math.round(swatches[0].getBoundingClientRect().top);
@@ -4357,9 +4383,9 @@ def run(base: str) -> None:
                 numbers = [phone.locator(f".swatch[data-colour={c}] b").inner_text() for c in ("navy", "olive")]
                 assert numbers == ["1", "2"], f"navy and olive are numbered {numbers}"
 
-                # By keyboard: from the Colours tab, Tab goes through every swatch in turn, and Space changes the one
+                # By keyboard: from the way back over the section, Tab goes through every swatch in turn, and Space changes the one
                 # with focus, which says what it is now.
-                phone.focus("#tab-colours")
+                phone.focus("[data-cc-back]")           # over the open section, where its menu button leads
                 reached: list[str] = []
                 for _ in range(40):
                     phone.keyboard.press("Tab")
@@ -4378,9 +4404,9 @@ def run(base: str) -> None:
                 assert said == [["true", "Teal: liked, third"], ["true", "Teal: avoided"], ["false", "Teal"]], \
                     f"Space on teal three times: {said}"
 
-                phone.click("button:has-text('Save profile')")
+                phone.click("button:has-text('Save')")
                 phone.wait_for_url(base + "/outfits")
-                phone.goto(base + "/profile#colours", wait_until="networkidle")
+                phone.goto(base + "/profile#style", wait_until="networkidle")
                 saved = [phone.input_value("input[name=liked]"), phone.input_value("input[name=refused]")]
                 assert saved == ["navy, olive", "black"], f"saved as {saved}"
                 expect(phone.get_by_role("button", name="Navy: liked, first", pressed=True)).to_have_count(1)
@@ -4403,7 +4429,7 @@ def run(base: str) -> None:
                 assert not plain.locator("[data-swatches]").is_visible(), "without JavaScript the swatches show, doing nothing"
                 plain.fill("input[name=liked]", "olive, navy")
                 plain.fill("input[name=refused]", "black, pink")
-                plain.click("button:has-text('Save profile')")
+                plain.click("button:has-text('Save')")
                 plain.wait_for_load_state("networkidle")
                 plain.goto(base + "/profile", wait_until="networkidle")
                 typed = [plain.input_value("input[name=liked]"), plain.input_value("input[name=refused]")]
@@ -4429,7 +4455,7 @@ def run(base: str) -> None:
             # is left, the new use.
             page.locator("input[name=use][value=office]").check(force=True)
             page.locator("input[name=use][value=everyday]").uncheck(force=True)
-            page.click("button:has-text('Save profile')")
+            page.click("button:has-text('Save')")
             page.wait_for_url(base + "/outfits")
             in_view("main > .flash", "Your plan now has")
             the_whole_plan_is_his(EMAIL)
@@ -4511,6 +4537,7 @@ def run(base: str) -> None:
                         """He picks a price level on the Wardrobe page. With JavaScript the choice is sent as he taps
                         it: this waits for the answer, as a reload before it came cancelled the choice (seen once on a
                         slow CI machine, 22 Nov 2026). Without JavaScript he presses Apply."""
+                        adjust(view)
                         choice = view.locator(f"label:has(input[name=mode][value={key}])")
                         if script:
                             with view.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/settings")):
@@ -4613,9 +4640,11 @@ def run(base: str) -> None:
                     view.goto(base + "/profile", wait_until="networkidle")
                     assert not view.locator("main .not-given").count(), \
                         f"{where}: he answered the welcome, and Profile says he has not: {view.locator('main .not-given').all_inner_texts()}"
-                    given = [view.input_value("select[name=top_size]"), view.input_value("input[name=shoe]"), view.input_value("#budget"),
+                    given = [view.input_value("select[name=top_size]"), view.input_value("input[name=shoe]")]
+                    view.goto(base + "/budget", wait_until="networkidle")
+                    given += [view.input_value("#budget"),
                              view.locator("input[name=budget_choice]:checked").get_attribute("value")]
-                    assert given == ["L", "44", "700", "other"], f"{where}: the welcome's answers on Profile: {given}"
+                    assert given == ["L", "44", "700", "other"], f"{where}: the welcome's answers on Profile and the budget's page: {given}"
                     # His plan is sized for his budget (config/budget.toml): on its cheapest options it fits, so at the
                     # level he starts on no outfit could take him over it. He picks "Expensive" (three quarters of the
                     # way up each piece's prices), where one can: what an outfit says of going over is checked below.
@@ -5194,7 +5223,7 @@ def run(base: str) -> None:
                 try:
                     view.goto(base + "/profile#sizes", wait_until="networkidle")
                     view.select_option("select[name=top_size]", "XXS")        # (no demo product is made in it)
-                    view.click("button:has-text('Save profile')")
+                    view.click("button:has-text('Save')")
                     view.wait_for_load_state("networkidle")
                     view.goto(base + "/", wait_until="networkidle")
                     card = f"#card-{slot} .soldout"
@@ -5332,25 +5361,26 @@ def run(base: str) -> None:
                         can: CSS.supports('animation-timeline: view()')}; }""", first)
             assert not row["can"] or (row["name"] == "outfit-pass" and row["opacity"] == "1" and row["transform"] == "none"), \
                 f"the outfit on screen does not follow the row as it moves, or is not itself at rest: {row}"
-            change = tab(other, True, "Wardrobe", "/")
+            change = tab(other, True, "My wardrobe", "/")
             assert change["slides"] and change.get("types") == ["forward"], f"Outfits to Wardrobe does not slide forward: {change}"
             motion_ended(other)
             quick(other, "Outfits to Wardrobe")
+            adjust(other)
             tap(other, True, ".levels label:has-text('Top')")
             other.wait_for_function("() => document.querySelector('#summary .num b').textContent === document.querySelector('#level-top').textContent")
             motion_ended(other)
             quick(other, "a price level")
-            # A tap made while the page slides in goes where it was meant to: here the next tab, Shopping.
-            shopping = other.locator("nav.tabs a:has-text('Shopping')").bounding_box()
+            # A tap made while the page slides in goes where it was meant to: here the last tab, Profile.
+            last = other.locator("nav.tabs a:has-text('Profile')").bounding_box()
             tap(other, True, "nav.tabs a:has-text('Outfits')")
             other.wait_for_url(base + "/outfits")
             other.wait_for_function("() => window.change && window.change.ready")
             sliding = other.evaluate("() => document.getAnimations().some(a => (a.effect.pseudoElement || '').startsWith('::view-transition'))")
-            other.touchscreen.tap(shopping["x"] + shopping["width"] / 2, shopping["y"] + shopping["height"] / 2)
+            other.touchscreen.tap(last["x"] + last["width"] / 2, last["y"] + last["height"] / 2)
             assert sliding, "the page had already stopped sliding, so this checks nothing"
-            other.wait_for_url(base + "/list", timeout=3000)
+            other.wait_for_url(base + "/profile", timeout=3000)
             change = tab(other, True, "Outfits", "/outfits")
-            assert change["slides"] and change.get("types") == ["back"], f"Shopping to Outfits does not slide back: {change}"
+            assert change["slides"] and change.get("types") == ["back"], f"Profile to Outfits does not slide back: {change}"
             other.wait_for_selector(f"{first} .look-pic img")
             motion_ended(other)
             other.evaluate("window.moved = []")
@@ -5413,9 +5443,10 @@ def run(base: str) -> None:
 
             row = other.evaluate("s => getComputedStyle(document.querySelector(s + ' .stage')).animationName", first)
             assert row == "none", f"with less motion asked for, the outfits still fade as the row moves ({row})"
-            change = tab(other, True, "Wardrobe", "/")
+            change = tab(other, True, "My wardrobe", "/")
             assert not change["slides"], "with less motion asked for, the page slides"
             nothing_moved("Outfits to Wardrobe")
+            adjust(other)
             tap(other, True, ".levels label:has-text('Top')")
             other.wait_for_function("() => document.querySelector('#summary .num b').textContent === document.querySelector('#level-top').textContent")
             nothing_moved("a price level")
@@ -5688,7 +5719,7 @@ def run(base: str) -> None:
 
             hidden: list[str] = []
             # Profile shows one tab's controls at a time, with the middle, the tabs and Save staying in place: each tab.
-            profile_tabs = ["/profile"] + [f"/profile#{name}" for name in ("body", "sizes", "colours", "budget")]
+            profile_tabs = ["/profile"] + [f"/profile#{name}" for name in ("model", "sizes", "style", "stores")]
 
             def tab_through(other, path: str, key: str) -> None:
                 address, _, tab = path.partition("#")
@@ -5710,7 +5741,7 @@ def run(base: str) -> None:
                         el.dataset.walked = '1';
                         // (On Profile the middle, its tabs and Save stay in place too, on a phone.)
                         const bars = [document.getElementById('summary'), document.querySelector('nav.tabs'),
-                                      ...document.querySelectorAll('.cc-stage, .cc-tabs, .cc-save')].filter(Boolean);
+                                      ...document.querySelectorAll('.cc-stage, .cc-tabs, .cc-back, .cc-save')].filter(Boolean);
                         const r = el.getBoundingClientRect();
                         const points = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 1, r.top + 1],
                                         [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]];
@@ -5750,10 +5781,10 @@ def run(base: str) -> None:
                 tab_through(other, path, "Tab")
             other.goto(base + "/", wait_until="networkidle")
             other.locator("#summary a").click()
-            other.wait_for_url(base + "/profile#budget")
+            other.wait_for_url(base + "/budget")
             other.fill("#budget", "999")
             assert other.eval_on_selector("#budget", "i => i.checkValidity()"), "the budget field refuses 999"
-            other.click("button:has-text('Save profile')")
+            other.click("button:has-text('Save')")
             other.wait_for_load_state("networkidle")
             other.goto(base + "/", wait_until="networkidle")      # (a new budget plans afresh: the outfits show it)
             assert "of 999 €" in other.locator("#summary").inner_text().replace("\xa0", " "), "a budget of 999 € was not saved"
@@ -6199,7 +6230,7 @@ def run(base: str) -> None:
                     field = view.locator("#style-chat .chat-say textarea")
                     expect(field).to_be_visible()
                     if "java_script_enabled" not in more:
-                        expect(view.locator("#tab-you")).to_have_attribute("aria-selected", "true")
+                        expect(view.locator("#tab-style")).to_have_attribute("aria-selected", "true")
                         motion_ended(view)
                     at = field.evaluate("""el => { const r = el.getBoundingClientRect();
                         const over = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
@@ -6334,6 +6365,7 @@ def run(base: str) -> None:
                 # The styles: six choices to tap, any number of them, beside the three that were there.
                 phone.goto(base + "/profile", wait_until="networkidle")
                 assert phone.locator("input[name=use]").count() == 3, "Everyday, Office and Streetwear are not all there"
+                open_tab(phone, "style")
                 styles = phone.locator("[data-styles] label").all_inner_texts()
                 assert [text.strip() for text in styles] == ["Smart casual", "Street", "Minimal", "Tailored", "Workwear",
                                                               "Outdoor"], f"the styles to tick: {styles}"
@@ -6360,7 +6392,7 @@ def run(base: str) -> None:
                 assert said[0], f"the first outfit offered is not one that is his style: {shown[:3]}"
                 # The chat: his own words, an answer with one question back, and a suggestion that is not in use.
                 phone.goto(base + "/profile#style", wait_until="networkidle")
-                expect(phone.locator("#tab-you")).to_have_attribute("aria-selected", "true")
+                expect(phone.locator("#tab-style")).to_have_attribute("aria-selected", "true")
                 expect(phone.locator("#style-chat textarea")).to_be_visible()
                 note = phone.locator("[data-chat-sent]").inner_text()
                 assert "goes to Google" in note and "Your name, email address, sizes, budget and photo are not sent" in note, \
@@ -6778,13 +6810,11 @@ def run(base: str) -> None:
                         field: !!document.getElementById('budget').getClientRects().length,
                         wide: document.documentElement.scrollWidth > innerWidth}; }"""
             plan_line = "() => document.getElementById('plan-for').textContent.replace(/\\s+/g, ' ').trim()"
-            # "Other amount" and its field, opened, are both on the screen: the row not under the Profile tabs that stay
-            # at the top on a phone, the field not under Save.
+            # "Other amount" and its field, opened, are both on the screen, clear of the tab bar.
             clear = """() => { const row = document.querySelector('input[data-budget-other]').closest('label').getBoundingClientRect();
                 const field = document.getElementById('budget').getBoundingClientRect();
-                const tabs = document.querySelector('.cc-tabs').getBoundingClientRect();
-                const save = document.querySelector('.cc-save').getBoundingClientRect();
-                return {row: Math.round(row.top - tabs.bottom), field: Math.round(save.top - field.bottom)}; }"""
+                const bar = document.querySelector('nav.tabs').getBoundingClientRect();
+                return {row: Math.round(row.top), field: Math.round((bar.top > innerHeight / 2 ? bar.top : innerHeight) - field.bottom)}; }"""
             try:
                 for width, height, scheme in ((390, 844, "light"), (1280, 860, "dark")):
                     phone = width < 500
@@ -6807,8 +6837,7 @@ def run(base: str) -> None:
                             view.fill("input[name=password]", PASSWORD)
                             view.click("button:has-text('Log in')")
                             view.wait_for_load_state("networkidle")
-                        view.goto(base + "/profile#budget", wait_until="networkidle")
-                        expect(view.locator("#tab-budget")).to_have_attribute("aria-selected", "true")
+                        view.goto(base + "/budget", wait_until="networkidle")
                         seen = view.evaluate(rows)
                         words = [row["words"] for row in seen["rows"]]
                         assert words == ["Starter 150 € about 7 pieces Office joins at about 206 €", "Basic 300 € about 9 pieces",
@@ -6816,7 +6845,7 @@ def run(base: str) -> None:
                             f"{where}: the budget's choices read {words}"
                         assert all(row["height"] >= 44 for row in seen["rows"]), f"{where}: a choice is under 44px to tap: {seen['rows']}"
                         assert all(row["contrast"] >= 4.5 for row in seen["rows"]), f"{where}: a choice's words are hard to read: {seen['rows']}"
-                        assert not seen["wide"], f"{where}: the Budget tab is wider than the screen"
+                        assert not seen["wide"], f"{where}: the budget page is wider than the screen"
                         if phone:
                             # A new customer has chosen none: the field for his own amount stays closed until he does.
                             assert not any(row["chosen"] for row in seen["rows"]) and not seen["field"], f"{where}: {seen}"
@@ -6857,7 +6886,7 @@ def run(base: str) -> None:
                             view.keyboard.press("ArrowUp")
                             expect(view.locator("#budget")).to_be_hidden()
                             with view.expect_navigation(wait_until="networkidle"):
-                                view.locator(".cc-save button").tap()
+                                view.locator(".budget-form button").tap()
                             told = " ".join(view.locator("main > .flash").first.inner_text().split())
                             assert told == "Your plan now has 12 pieces in your colours.", f"{where}: after Solid the page says {told!r}"
                             view.goto(base + "/slots", wait_until="networkidle")
@@ -6871,35 +6900,31 @@ def run(base: str) -> None:
                             view.locator("label:has(input[name=budget_choice][value='300'])").click()
                             expect(view.locator("#budget")).to_be_hidden()
                             with view.expect_navigation(wait_until="networkidle"):
-                                view.click(".cc-save button")
+                                view.click(".budget-form button")
                             view.goto(base + "/slots", wait_until="networkidle")
                             line = view.evaluate(plan_line)
                             assert line == "Planned for everyday and the office, for 300 €: 9 pieces.", f"{where}: the plan page says {line!r}"
-                            # Edited by hand, the plan stays as it is when the budget changes, and Profile says so in
-                            # one line, with "Start over from my profile". That plans from the answers saved, so with a
-                            # change not saved yet the page asks first, as for its other forms; told no, it stays.
+                            # Edited by hand, the plan stays as it is when the budget changes, and the outfits say so in
+                            # one line, with "Start over from my profile", which asks first; told no, it stays.
                             with view.expect_navigation(wait_until="networkidle"):
                                 view.click("button:has-text('Add piece')")
-                            view.goto(base + "/profile#budget", wait_until="networkidle")
+                            view.goto(base + "/budget", wait_until="networkidle")
                             view.locator("label:has(input[name=budget_choice][value='600'])").click()
                             with view.expect_navigation(wait_until="networkidle"):
-                                view.click(".cc-save button")
+                                view.click(".budget-form button")
                             kept = " ".join(view.locator(".flash.plan-kept").inner_text().split())
                             assert kept == "Profile saved. Your plan stays as you edited it. Start over from my profile", f"{where}: {kept!r}"
-                            view.locator("label:has(input[name=budget_choice][value='1000'])").click()
                             asked: list[str] = []
 
                             def answer(dialog) -> None:
                                 asked.append(dialog.message.split("?")[0])
-                                dialog.accept() if len(asked) == 1 else dialog.dismiss()    # yes to Start over, no to leaving
+                                dialog.dismiss()
 
                             view.on("dialog", answer)
                             view.locator(".plan-kept button").click()
                             view.wait_for_timeout(400)
-                            assert asked == ["Start over from your profile", "You changed your profile but didn't save it. Leave those changes unsaved"], \
-                                f"{where}: 'Start over' with a change not saved asked {asked}"
-                            assert view.url.startswith(base + "/profile") and view.locator("input[name=budget_choice][value='1000']").is_checked(), \
-                                f"{where}: told no, the page did not stay as it was ({view.url})"
+                            assert asked == ["Start over from your profile"], f"{where}: 'Start over' asked {asked}"
+                            assert view.locator(".flash.plan-kept").count(), f"{where}: told no, the page did not stay ({view.url})"
                     finally:
                         context.close()
             finally:
@@ -6939,6 +6964,7 @@ def run(base: str) -> None:
                  ("a store's pages open one by one, each ticked", a_stores_pages_open_one_by_one),
                  ("sold out in his size: said, one tap swaps, Undo", sold_out_in_his_size),
                  ("the shopping list prints without photos", list_prints_without_photos),
+                 ("three tabs: the budget on Outfits, the wardrobe worn", three_tabs),
                  ("log-in, first tab and wordmark lead to outfits", outfits_are_home),
                  ("the landing page says what Stilsmith is", the_landing_page),
                  ("public pages: no cookie, errors in plain words", public_pages_and_errors),

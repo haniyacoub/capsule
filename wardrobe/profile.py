@@ -7,9 +7,9 @@ from .sizes import ALPHA
 # What "What do you dress for?" offers to tick, in the order the kinds join his plan (capsule.KIND_ORDER): any of them.
 KINDS = capsule.KIND_NAMES
 
-# The Profile page's tabs, in order: their names in the address (/profile#colours) and on screen. "body" is the
-# model's menu, shown where AI pictures are on (and on your own machine).
-TABS = {"you": "You", "body": "Body", "sizes": "Sizes", "colours": "Colours", "budget": "Budget", "stores": "Stores"}
+# The Profile page's sections, in order: their names in the address (/profile#style) and on screen. "model" is the
+# model's menu, shown where AI pictures are on (and on your own machine). The budget has its own page (/budget).
+TABS = {"sizes": "Sizes", "style": "Style", "stores": "Stores", "model": "My model"}
 
 # What a new account starts with (onboarding.ensure_setup), shown until he saves his own details on the Profile page.
 # Its budget plans his first wardrobe (config/budget.toml: 9 pieces for everyday and the office) until he gives his

@@ -405,7 +405,7 @@ def reset(token: str):
 def account():
     # owner: the link to /stores. no_password: an account that Cloudflare's check opens (access.py) has none to
     # change, and none to ask for before it is deleted.
-    return render_template("account.html", tab="account", owner=is_owner(),
+    return render_template("account.html", tab="profile", owner=is_owner(),
                            no_password=g.user["password_hash"] == access.NO_PASSWORD)
 
 

@@ -17,7 +17,7 @@
   <b class="sheet-price">{{ c.price|eur }}</b>
 </div>
 <div class="piece-head">
-  {{ pic(c.data.image_url, c.colour_hex) }}
+  {{ pic(c.data.image_url, c.colour_hex, kind=s.slot.category) }}
   <div class="piece-facts">
     <p class="by">{{ by(c.data.store, c.score) }}</p>
     {% set en = c.data.name|english %}
@@ -51,7 +51,7 @@
    the piece's own name names the pop-up. #}
 <h2 class="piece-top" id="piece-title">{{ s.slot.name }}</h2>
 <div class="piece-head">
-  {{ pic('', s.colour.hex) }}
+  {{ pic('', s.colour.hex, kind=s.slot.category) }}
   <div class="piece-facts">
     {% if s.state == 'owned' %}
     <p class="piece-state">{{ icon('check') }} You have this</p>
@@ -84,7 +84,7 @@
 <ul class="swap">
   {% for o in others %}
   <li{% if not o.available %} class="out"{% endif %}>
-    {{ pic(o.data.image_url, o.colour_hex) }}
+    {{ pic(o.data.image_url, o.colour_hex, kind=s.slot.category) }}
     <span class="swap-text">
       {# The store and the quality, then the product's name in one language: English where every word is known
          (english.py), else the store's own. #}

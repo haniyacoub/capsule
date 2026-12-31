@@ -327,7 +327,7 @@ def budget_rules() -> dict:
 
 
 def presets() -> dict[str, int]:
-    """The budgets offered on Profile's Budget tab and in the welcome (config/budget.toml, [presets]), by name, in
+    """The budgets offered on The budget's page and in the welcome (config/budget.toml, [presets]), by name, in
     whole euros, smallest first: {"Starter": 150, "Basic": 300, ...}. "Other amount" is offered after them."""
     return {str(name): int(amount) for name, amount in budget_rules()["presets"].items()}
 

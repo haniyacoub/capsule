@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Profile · {{ site_name }}{% endblock %}
 {% block main %}
-{% from "_macros.html" import budget_pick %}
+{% from "_macros.html" import icon %}
 {% macro colour_names(keys) %}{% for k in keys %}{{ COLOURS[k].label|lower if k in COLOURS else k }}{{ ', ' if not loop.last }}{% endfor %}{% endmacro %}
 {# Who wears the outfits in the AI pictures (person.py). Customers of a service without AI pictures are not shown a menu
    that would do nothing; a photo stored before they were switched off is still shown, to see and delete (Account says
@@ -13,8 +13,8 @@
    buttons just did, said there (also when "Remove brief" left nothing else to show). #}
 {% set style_part = chat_on or brief_shown or chat.turns or get_flashed_messages(category_filter=['style', 'style-bad']) %}
 <div class="cc-head">
-  <h1>About you</h1>
-  <p class="muted">Your sizes decide what counts as in stock, your colours and what you dress for shape the outfits you are offered, and the budget sets the bar at the top.</p>
+  <h1>Profile</h1>
+  <p class="muted">Sizes decide what is in stock for you. Style and stores decide which outfits you are offered.</p>
 </div>
 
 {# One screen, like a game's character screen: the model in the middle, the tabs beside it (under it on a phone) and
@@ -42,78 +42,25 @@
   <script type="application/json" id="figure-data">{{ figure_data|tojson }}</script>
 
   <div class="cc-tabs" role="tablist" aria-label="Your profile" data-cc-tabs hidden>
-    {% for key, label in tabs.items() if key != 'body' or model_menu %}
-    <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}{{ ' style-panel' if key == 'you' and style_part }}{{ ' photo-panel' if key == 'you' and photo_part }}" aria-selected="false" tabindex="-1">{{ label }}</button>
+    {# What each holds now, in a few words: on a phone the four are a menu, and this is read there without opening it. #}
+    {% set likes = colour_names(profile.liked) %}
+    {% set on = store_rows|selectattr('on')|rejectattr('empty')|list %}
+    {% set now = {'sizes': profile.top_size ~ ' · W' ~ profile.waist ~ ' L' ~ profile.length ~ ' · ' ~ profile.shoe if sizes_given else 'Not given yet',
+                  'style': 'For ' ~ budget.words,
+                  'stores': on|length ~ (' store' if on|length == 1 else ' stores'),
+                  'model': 'From your photo' if has_photo and photos else 'Who wears your outfits'} %}
+    {% for key, label in tabs.items() if key != 'model' or model_menu or photo_part %}
+    <button type="button" role="tab" id="tab-{{ key }}" aria-controls="{{ {'style': 'panel-style style-panel' if style_part else 'panel-style', 'model': ('panel-model' if model_menu else '') ~ (' photo-panel' if photo_part else '')}.get(key, 'panel-' ~ key)|trim }}" aria-selected="false" tabindex="-1"><span>{{ label }}</span><small>{{ now[key] }}</small></button>
     {% endfor %}
   </div>
 
+  {# On a phone a section opens on its own: this leads back to the four (app.js 13a). #}
+  <button type="button" class="cc-back" data-cc-back hidden>{{ icon('back') }} Profile</button>
   <div class="cc-side card">
     {# id="about-you": app.js asks before the photo's forms are sent while this one has changes. The model's choices are
        in it (the Body tab), so one Save keeps them all. `tab`: app.js writes the open tab, to come back to it. #}
     <form class="form" id="about-you" method="post" action="{{ url_for('profile_page') }}">{{ csrf_field() }}
       <input type="hidden" name="tab" value="" data-cc-tab-field>
-
-      <section class="cc-panel" id="panel-you" data-tab="you" aria-labelledby="tab-you">
-        {# The kinds of wardrobe he dresses for: any of them (capsule.KIND_ORDER). They join his plan in this order, as
-           his budget allows (config/budget.toml); a kind his budget does not reach yet is said under them, with the
-           budget it joins at. Unticking all of them keeps what he had (profile.from_form, `use_shown`). #}
-        <h2 class="sec" id="use-label">What do you dress for?</h2>
-        <input type="hidden" name="use_shown" value="1">
-        <div class="kinds" role="group" aria-labelledby="use-label" aria-describedby="kinds-say">
-          {% for key, label in KINDS.items() %}
-          <label class="check"><input type="checkbox" name="use" value="{{ key }}"{% if key in profile.use %} checked{% endif %}><span>{{ label }}</span></label>
-          {% endfor %}
-        </div>
-        <p class="muted small" id="kinds-say">Tick any. They join your plan in this order, as your budget allows.{% if kinds_wait %} {% if 'budget' in answered %}Your budget is {{ profile.budget|eur }}{% else %}Until you set your budget, plans are made for {{ profile.budget|eur }}{% endif %}: {{ kinds_wait }}{% endif %}</p>
-        {# The styles: tappable, any number of them. They are the style brief's styles (style.py): they change which
-           products and outfits come first, not the plan. `styles_shown` tells a form with them from one without. #}
-        <input type="hidden" name="styles_shown" value="1">
-        <fieldset class="pick" data-styles>
-          <legend>And in which style? <small>(any that fit, or none)</small></legend>
-          {% for key, label in STYLES.items() %}
-          <label><input type="checkbox" name="styles" value="{{ key }}"{% if key in brief.styles %} checked{% endif %}><span>{{ label }}</span></label>
-          {% endfor %}
-        </fieldset>
-        <p class="muted small">A style changes which products are picked for your pieces and which outfits you see first. Your plan stays the same.{% if chat_on %} To say it in your own words, use <a href="#style">Describe your style</a> below.{% endif %}</p>
-        <label class="check"><input type="checkbox" name="shoes"{% if profile.shoes %} checked{% endif %}> Include shoes</label>
-        <label class="check"><input type="checkbox" name="outerwear"{% if profile.outerwear %} checked{% endif %}> Include outerwear</label>
-
-        <h2 class="sec">Already in your wardrobe</h2>
-        <label class="field"><span>Things to build around <small>(one per line, e.g. “white leather sneakers”)</small></span>
-          <textarea name="owned" rows="4" autocapitalize="off">{{ profile.owned }}</textarea></label>
-        <p class="muted small">Each line becomes a piece of your plan that you already own: it costs nothing and still appears in outfits.</p>
-      </section>
-
-      {% if model_menu %}
-      <section class="cc-panel" id="panel-body" data-tab="body" aria-labelledby="tab-body">
-        <div id="model">
-          <h2>Your model</h2>
-          {% for message in get_flashed_messages(category_filter=['model']) %}
-          <p class="flash" role="status">{{ message }}{% if message.startswith('Model saved') %} <a href="{{ url_for('outfits_page') }}">See your outfits</a>{% endif %}</p>
-          {% endfor %}
-          {% if not looks_on %}
-          <p class="demo"><b>AI pictures are switched off.</b> You can set the model up now; it is used once a key for the AI service is set (README, “AI pictures of outfits”).</p>
-          {% endif %}
-          {% for group, entry in groups.items() %}
-          <fieldset class="pick">
-            <legend>{{ entry[0] }}</legend>
-            <label><input type="radio" name="{{ group }}" value=""{% if group not in model %} checked{% endif %}><span>Any</span></label>
-            {% for o in entry[1] %}
-            <label><input type="radio" name="{{ group }}" value="{{ o.key }}"{% if model.get(group) == o.key %} checked{% endif %}><span>{% if o.swatch %}<i style="background:{{ o.swatch }}"></i>{% endif %}{{ o.label }}</span></label>
-            {% endfor %}
-          </fieldset>
-          {% endfor %}
-          {# person.describe: with every group on "Any" the pictures show the standard model (looks.toml, text.model); a
-             group left on "Any" beside chosen ones is not described at all, so there the AI decides. The choices come
-             first, so that on a phone they are under the figure they change. #}
-          <p class="muted">Choose who wears your outfits in the AI pictures. His height and build follow your own height, weight, chest and waist (<a href="#sizes">Sizes</a>) unless you choose them here. {% if own_body %}Whatever else is still on “Any” is up to the AI.{% else %}Until you enter those, and with everything on “Any”, it is our standard model: a man of average build. Once you choose something, whatever is still on “Any” is up to the AI.{% endif %}</p>
-          <p class="muted small">Described to the AI as: “{{ model_words }}”. Each picture is drawn afresh, so the face differs a little from one outfit to the next; with your own photo it stays you. With height on “Any”, the figure in the middle is as tall as you (Sizes).</p>
-          {# What leaves this site, said where the body is set (looks.py, person.body_words). `drawn_by` is the service
-             in use: Google, or OpenAI. #}
-          <p class="muted small" data-body-sent>These words go to {{ drawn_by }} with each picture, together with the outfit's pieces. Your height, weight, chest and waist are sent only as words like these about your body, never as numbers; your name, email address and clothing sizes are not sent. <a href="{{ url_for('legal_page', name='privacy') }}">Privacy policy</a></p>
-        </div>
-      </section>
-      {% endif %}
 
       <section class="cc-panel" id="panel-sizes" data-tab="sizes" aria-labelledby="tab-sizes">
         <h2 class="sec" id="sizes">Sizes</h2>
@@ -145,13 +92,37 @@
         </div>
         <p class="muted small">We use these to warn you when a cut runs slim or large, or a size may not fit. Add your chest and body waist to compare yourself with each store's size chart.</p>
         {% if model_menu %}
+        <details class="sent"><summary>What is sent to {{ drawn_by }} with your pictures</summary>
         <p class="muted small" data-body-sent>Your height, weight, chest and body waist also shape the model in your AI pictures. They go to {{ drawn_by }} with each picture as a few words about your body (such as “a little shorter than average, lean build”), never as numbers.{% if looks_on %} Described to the AI now as: “{{ model_words }}”.{% endif %}</p>
+        </details>
         {% endif %}
         {# What he has not answered yet is said where it is asked, in a plain line under the fields (no box). #}
         {% if not sizes_given %}<p class="muted small not-given" id="sizes-not-given">You have not given your sizes yet. These are the sizes we start with; change them to yours and save.</p>{% endif %}
       </section>
 
-      <section class="cc-panel" id="panel-colours" data-tab="colours" aria-labelledby="tab-colours">
+      <section class="cc-panel" id="panel-style" data-tab="style" aria-labelledby="tab-style">
+        {# The kinds of wardrobe he dresses for: any of them (capsule.KIND_ORDER). They join his plan in this order, as
+           his budget allows (config/budget.toml); a kind his budget does not reach yet is said under them, with the
+           budget it joins at. Unticking all of them keeps what he had (profile.from_form, `use_shown`). #}
+        <h2 class="sec" id="use-label">What do you dress for?</h2>
+        <input type="hidden" name="use_shown" value="1">
+        <div class="kinds" role="group" aria-labelledby="use-label" aria-describedby="kinds-say">
+          {% for key, label in KINDS.items() %}
+          <label class="check"><input type="checkbox" name="use" value="{{ key }}"{% if key in profile.use %} checked{% endif %}><span>{{ label }}</span></label>
+          {% endfor %}
+        </div>
+        <p class="muted small" id="kinds-say">Tick any. They join your plan in this order, as your budget allows.{% if kinds_wait %} {% if 'budget' in answered %}Your budget is {{ profile.budget|eur }}{% else %}Until you set your budget, plans are made for {{ profile.budget|eur }}{% endif %}: {{ kinds_wait }}{% endif %}</p>
+        {# The styles: tappable, any number of them. They are the style brief's styles (style.py): they change which
+           products and outfits come first, not the plan. `styles_shown` tells a form with them from one without. #}
+        <input type="hidden" name="styles_shown" value="1">
+        <fieldset class="pick" data-styles>
+          <legend>And in which style? <small>(any that fit, or none)</small></legend>
+          {% for key, label in STYLES.items() %}
+          <label><input type="checkbox" name="styles" value="{{ key }}"{% if key in brief.styles %} checked{% endif %}><span>{{ label }}</span></label>
+          {% endfor %}
+        </fieldset>
+        <p class="muted small">A style changes which products are picked for your pieces and which outfits you see first. Your plan stays the same.{% if chat_on %} To say it in your own words, use <a href="#style">Describe your style</a> below.{% endif %}</p>
+
         <h2 class="sec" id="colours-label">Colours</h2>
         {# Every colour Stilsmith knows as a swatch to tap, in its own colour (the one the plan and the pictures show).
            app.js (14) shows them and hides the two fields below, which the taps fill in: what is saved is the same text a
@@ -174,15 +145,15 @@
           <p class="muted small">Recognised: {% for c in COLOURS.values() %}<span class="mini"><i style="background:{{ c.hex }}"></i>{{ c.label|lower }}</span>{% endfor %}</p>
         </div>
         {% if 'colours' not in answered %}<p class="muted small not-given" id="colours-not-given">You have not chosen colours yet. Until you do, your outfits start from {{ colour_names(profile.liked) }}.</p>{% endif %}
-      </section>
 
-      {# The budget sizes the plan (config/budget.toml): a save that changes it plans the wardrobe afresh, as new colours
-         do, unless the plan was edited by hand (app.py, save_answers). Until he gives one, plans are made for the
-         amount his profile holds (the example's 300 €, or 1,500 € for an account from before). #}
-      <section class="cc-panel" id="panel-budget" data-tab="budget" aria-labelledby="tab-budget">
-        <h2 class="sec">Budget</h2>
-        {{ budget_pick(budget, 'For the whole wardrobe') }}
-        <p class="muted small{% if 'budget' not in answered %} not-given{% endif %}" id="budget-says">{% if 'budget' in answered %}A plan made from your profile is sized by your budget, up to {{ budget.most }} pieces: the choices above say about how many each plans. The bar at the top counts the pieces of the outfits you said yes to against it. To have no budget, choose “Other amount”, empty its field and save.{% else %}You have not set a budget yet. Until you do, a plan made from your profile is sized for {{ profile.budget|eur }}. With a budget, the bar at the top counts the pieces of the outfits you said yes to against it, and an outfit that would take you over it says so before you add it.{% endif %}</p>
+        <h2 class="sec">Also plan</h2>
+        <label class="check"><input type="checkbox" name="shoes"{% if profile.shoes %} checked{% endif %}> Shoes</label>
+        <label class="check"><input type="checkbox" name="outerwear"{% if profile.outerwear %} checked{% endif %}> Outerwear</label>
+
+        <h2 class="sec">Already in your wardrobe</h2>
+        <label class="field"><span>Things to build around <small>(one per line, e.g. “white leather sneakers”)</small></span>
+          <textarea name="owned" rows="4" autocapitalize="off">{{ profile.owned }}</textarea></label>
+        <p class="muted small">Each line becomes a piece of your plan that you already own: it costs nothing and still appears in outfits.</p>
       </section>
 
       {# The Stores tab: every store customers are offered (programmes.offered), a row to tick each; his pieces are picked
@@ -214,23 +185,56 @@
         </div>
         <p class="muted small">Menswear only. More stores will join.</p>
       </section>
+      {% if model_menu %}
+      <section class="cc-panel" id="panel-model" data-tab="model" aria-labelledby="tab-model">
+        <div id="model">
+          <h2>Your model</h2>
+          {% for message in get_flashed_messages(category_filter=['model']) %}
+          <p class="flash" role="status">{{ message }}{% if message.startswith('Model saved') %} <a href="{{ url_for('outfits_page') }}">See your outfits</a>{% endif %}</p>
+          {% endfor %}
+          {% if not looks_on %}
+          <p class="demo"><b>AI pictures are switched off.</b> You can set the model up now; it is used once a key for the AI service is set (README, “AI pictures of outfits”).</p>
+          {% endif %}
+          {% for group, entry in groups.items() %}
+          <fieldset class="pick">
+            <legend>{{ entry[0] }}</legend>
+            <label><input type="radio" name="{{ group }}" value=""{% if group not in model %} checked{% endif %}><span>Any</span></label>
+            {% for o in entry[1] %}
+            <label><input type="radio" name="{{ group }}" value="{{ o.key }}"{% if model.get(group) == o.key %} checked{% endif %}><span>{% if o.swatch %}<i style="background:{{ o.swatch }}"></i>{% endif %}{{ o.label }}</span></label>
+            {% endfor %}
+          </fieldset>
+          {% endfor %}
+          {# person.describe: with every group on "Any" the pictures show the standard model (looks.toml, text.model); a
+             group left on "Any" beside chosen ones is not described at all, so there the AI decides. The choices come
+             first, so that on a phone they are under the figure they change. #}
+          <p class="muted">Choose who wears your outfits in the AI pictures. His height and build follow your own height, weight, chest and waist (<a href="#sizes">Sizes</a>) unless you choose them here. {% if own_body %}Whatever else is still on “Any” is up to the AI.{% else %}Until you enter those, and with everything on “Any”, it is our standard model: a man of average build. Once you choose something, whatever is still on “Any” is up to the AI.{% endif %}</p>
+          <details class="sent"><summary>What is sent to {{ drawn_by }} with each picture</summary>
+          <p class="muted small">Described to the AI as: “{{ model_words }}”. Each picture is drawn afresh, so the face differs a little from one outfit to the next; with your own photo it stays you. With height on “Any”, the figure in the middle is as tall as you (Sizes).</p>
+          {# What leaves this site, said where the body is set (looks.py, person.body_words). `drawn_by` is the service
+             in use: Google, or OpenAI. #}
+          <p class="muted small" data-body-sent>These words go to {{ drawn_by }} with each picture, together with the outfit's pieces. Your height, weight, chest and waist are sent only as words like these about your body, never as numbers; your name, email address and clothing sizes are not sent. <a href="{{ url_for('legal_page', name='privacy') }}">Privacy policy</a></p>
+          </details>
+        </div>
+      </section>
+      {% endif %}
+
     </form>
 
     {# The one Save, for every tab: always in view (app.css), at the bottom of the screen on a phone. It sends the form
        above from outside it (form="about-you"), so that the photo's own forms below can follow it on the page. #}
-    <div class="cc-save"><button class="btn" form="about-you">Save profile</button></div>
+    <div class="cc-save"><button class="btn" form="about-you">Save</button></div>
 
     {% if style_part %}
-    {# Part of the You tab: the style chat and the style brief, with their own forms (_style_chat.html). #}
-    <section class="cc-panel cc-style" id="style-panel" data-tab="you" aria-labelledby="tab-you">
+    {# Part of Style: the style chat and the style brief, with their own forms (_style_chat.html). #}
+    <section class="cc-panel cc-style" id="style-panel" data-tab="style" aria-labelledby="tab-style">
       <div id="style"></div>
       {% include "_style_chat.html" %}
     </section>
     {% endif %}
 
     {% if photo_part %}
-    {# Part of the You tab: the customer's own photo, with its own forms (a file is sent on its own, with consent). #}
-    <section class="cc-panel cc-photo" id="photo-panel" data-tab="you" aria-labelledby="tab-you">
+    {# Part of My model: the customer's own photo, with its own forms (a file is sent on its own, with consent). #}
+    <section class="cc-panel cc-photo" id="photo-panel" data-tab="model" aria-labelledby="tab-model">
       {% if not model_menu %}<h2>Your photo</h2>{% endif %}
       {# What became of a photo that was just sent or deleted is said here, where the page lands. #}
       <div id="photo">
@@ -246,7 +250,7 @@
         <img src="{{ url_for('profile_photo_file') }}" alt="Your photo" width="96" height="128">
         <div>
           {% if photos and model_menu %}
-          <p>The pictures are drawn from this photo of you (added {{ photo_added }}). Height and build are still taken from the Body tab.</p>
+          <p>The pictures are drawn from this photo of you (added {{ photo_added }}). Height and build are still taken from My model.</p>
           {% else %}
           <p>This photo of you is still stored (added {{ photo_added }}). Pictures are no longer drawn from photos, so it is not used.</p>
           {% endif %}
@@ -280,4 +284,9 @@
     {% endif %}
   </div>
 </div>
+{% if production and user %}
+{# The account (the address, the password, a copy of the data, deleting it) is one link here, not a second "profile" in
+   the header. #}
+<p class="cc-account"><a href="{{ url_for('auth.account') }}"><span>Account</span><small>Log out, your data, delete account</small></a></p>
+{% endif %}
 {% endblock %}

@@ -225,13 +225,13 @@ them is titled "Street", and Outfits has a Street filter for a customer who tick
 the kinds he ticked, and the page opens on his only kind, or on All where he ticked several. Under the boxes on Profile
 a kind his budget does not reach yet is said with the budget it joins at ("Streetwear joins at about 346 €").
 
-Profile's Budget tab and the welcome's second step offer five budgets, `[presets]` in the same file: Starter 150 €,
+The budget's own page (`/budget`, one tap from the top of Outfits) and the welcome's second step offer five budgets, `[presets]` in the same file: Starter 150 €,
 Basic 300 €, Solid 600 €, Full 1,000 €+ and "Other amount", which opens a field for any amount. Beside each is about
 how many pieces it plans for what he dresses for, worked out by the rule above, and where a kind of wardrobe waits at
 it, the budget it joins at ("Office joins at about 206 €"). The budget is part of what plans the wardrobe, like the
 colours: a save that changes it rebuilds the plan, keeping what he chose by hand and the pieces of the outfits he said
-yes to. A plan he edited on the plan page is never rebuilt without asking: Profile says so in one line, with "Start
-over from my profile" (which first asks about answers changed and not saved yet). The plan page says what the plan
+yes to. A plan he edited on the plan page is never rebuilt without asking: the page says so in one line, with "Start
+over from my profile" (on Profile it first asks about answers changed and not saved yet). The plan page says what the plan
 was made for: "Planned for everyday and the office, for 300 €: 9 pieces." Where the plan is not what his answers
 plan now, it says what they would plan, and apart from that the pieces of his wardrobe "Start over" would keep. Beside
 it are the colours its pieces are in, and only where the pieces show it does it say that trousers and shoes stay
@@ -240,7 +240,7 @@ account that never chose a price level stays on Cheapest.
 
 ## Price levels
 
-Two controls on the Wardrobe page decide what fills each slot. Neither is a
+Two controls on My wardrobe, behind "Adjust", decide what fills each slot. Neither is a
 config value. Under each choice is what your wardrobe would cost with it, and
 under the row of levels the chosen one's meaning is said in words (`HINTS` in
 `wardrobe/selection.py`, also each level's mouse-over note). (Your
@@ -296,7 +296,10 @@ product page before relying on a "between sizes" note.
   different piece in its place, or leave it off.
 - **Your wardrobe is the outfits you say yes to** (`wardrobe/yes.py`). "Add to
   my wardrobe" on an outfit puts its pieces into your wardrobe; "Not for me"
-  means that outfit is not offered again (both have Undo). The Wardrobe page,
+  means that outfit is not offered again (both have Undo). **My wardrobe** (`/`)
+  shows those outfits first, on the model, then their pieces store by store,
+  each with a button to the store; the same list to print or download is at
+  `/list`. My wardrobe,
   the shopping list and the budget bar count only those pieces. Each outfit on
   offer says what it would add ("2 new pieces 208.99 €, 3 already in your
   wardrobe"), outfits that reuse your pieces come first, and one that would
@@ -391,7 +394,9 @@ Things to know:
   as you choose one (save a copy as JPEG in Photos or Preview first).
 - A picture is drawn when you press "See it worn" (`auto = false` in
   [config/looks.toml](config/looks.toml), since 23 Nov 2026). Set `auto = true`
-  there to draw one as soon as you look at an outfit. `per_day` in the same file
+  there to draw one as soon as you look at an outfit. An outfit you add to your
+  wardrobe is drawn by itself (`on_yes = true`, since 31 Dec 2026), its first
+  picture only and within the same limits. `per_day` in the same file
   caps how many are started in 24 hours.
 - **More only on a yes:** "More photos" and "See it move" (below) are offered
   only on an outfit the customer has added to his wardrobe; on the others one

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Wardrobe · {{ site_name }}{% endblock %}
+{% block title %}My wardrobe · {{ site_name }}{% endblock %}
 {% block main %}
-<h1 class="sr">Your wardrobe</h1>
+<h1 class="page-title">My wardrobe</h1>
 {# After the swap for a product sold out in his size: what changed, with Undo (_changed.html). #}
 {% if said %}<div class="flash said" role="status">{% include "_changed.html" %}</div>{% endif %}
 {# Said once, the first time the page is opened after a store stopped being offered (shared.gone_message). #}
@@ -36,15 +36,28 @@
 </div>
 {% endif %}
 {# What the page lists: his wardrobe, the pieces of the outfits he said yes to (with what he owns and what he kept).
-   The plan (/slots), the pieces outfits are made from, has no tab of its own: this line leads to it. Pieces count
+   The plan (/slots), the pieces outfits are made from, has no tab of its own: "Adjust" leads to it. Pieces count
    like the bar's: a white tee with its spare is two. #}
+{% if boards %}
+{# First what it all looks like: the outfits he added, each on the model once it is drawn (app.py, draw_on_yes; else
+   its pieces), in a row that scrolls sideways. A tap opens the outfit under My outfits. #}
+<section class="mine" aria-labelledby="mine-h">
+  <h2 class="sec basket" id="mine-h"><span>Your outfits <small>{{ boards|length }}</small></span> <a href="{{ url_for('outfits_page', occasion='saved') }}">See them large</a></h2>
+  <ul class="mine-row">{% for o in boards %}{% include "_mine.html" %}{% endfor %}</ul>
+</section>
+{% endif %}
 {% set n_pieces = w.slots|sum(attribute='qty') %}
-{% if w.slots %}<p class="lead plan-line">{{ n_pieces }} {{ 'piece' if n_pieces == 1 else 'pieces' }} in your wardrobe{% if w.n_outfits %} · <a href="{{ url_for('outfits_page', occasion='saved') }}">{{ w.n_outfits }} {{ 'outfit' if w.n_outfits == 1 else 'outfits' }}</a> you said yes to{% endif %} · {{ n_plan }} in the plan your outfits are made from · <a href="{{ url_for('slots_page') }}">Edit the plan</a></p>{% endif %}
+<div id="pieces" class="pieces-head">
+{% if w.slots %}<p class="lead plan-line">{{ n_pieces }} {{ 'piece' if n_pieces == 1 else 'pieces' }} in your wardrobe, by store. <a href="{{ url_for('list_page') }}">Print or download the list</a></p>{% endif %}
+</div>
 {# The price level and the quality slider. Any change posts the form; the slot
    cards below are re-rendered and swapped in, and the summary bar and the
    level totals with them. hx-sync makes quick taps take turns, so the page
    always ends on the latest state. #}
 <div hx-sync="this:queue all">
+{# Behind one button: how the products are picked. Most people never need it; the budget is on Outfits. #}
+<details class="adjust">
+<summary class="btn ghost small">Adjust</summary>
 <form id="controls" class="controls" method="post" action="{{ url_for('settings') }}"
       hx-post="{{ url_for('settings') }}" hx-target="#wardrobe-body" hx-swap="innerHTML"
       hx-trigger="change, input delay:150ms from:#threshold">{{ csrf_field() }}
@@ -60,6 +73,8 @@
   </label>
   <noscript><button class="btn small">Apply</button></noscript>
 </form>
+<p class="muted small">Your outfits are made from a plan of {{ n_plan }} pieces. <a href="{{ url_for('slots_page') }}">Edit the plan</a></p>
+</details>
 
 <div id="wardrobe-body" hx-target="this" hx-swap="innerHTML">
   {% include "_wardrobe_body.html" %}

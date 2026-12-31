@@ -173,6 +173,37 @@ def _size_words(size: str, example: bool) -> str:
     return f"size {size}{' (example size)' if example else ''}"
 
 
+@dataclass
+class Basket:
+    """One part of My wardrobe (_wardrobe_body.html): a store with the pieces to buy there, or the pieces that are
+    in no store's basket: sold out in his size, nothing found yet, already his."""
+    label: str
+    kind: str               # "store", "sold", "missing", "owned"
+    views: list[SlotView]
+    subtotal: float = 0.0
+    lines: dict[str, Line] = field(default_factory=dict)       # by the piece's id: what its store button says
+
+    @property
+    def pieces(self) -> int:
+        return sum(view.qty for view in self.views)
+
+
+def baskets(w: Wardrobe) -> list[Basket]:
+    """His wardrobe store by store, in the list's own order and with its own sums (build), so that My wardrobe and
+    the list he prints never say two things."""
+    sl = build(w)
+    by_id = {view.slot["id"]: view for view in w.slots}
+    out = [Basket(g.label, "store", [by_id[line.slot_id] for line in g.lines], g.subtotal,
+                  {line.slot_id: line for line in g.lines}) for g in sl.groups]
+    sold = [view for view in w.slots if view.sold_out and view.state != "owned"]
+    if sold:                    # first, as on the list: each has a swap to take
+        out.insert(0, Basket(sl.gone_words[:1].upper() + sl.gone_words[1:], "sold", sold))
+    rest = [view for view in w.slots if view.state != "owned" and view.chosen is None]
+    owned = [view for view in w.slots if view.state == "owned"]
+    return (out + ([Basket("Nothing to buy yet", "missing", rest)] if rest else [])
+            + ([Basket("You already own", "owned", owned)] if owned else []))
+
+
 def to_markdown(sl: ShoppingList) -> str:
     """The list as a text file (the page's "Download as plain text", saved as shopping-list.txt): Markdown, which
     reads as plain text and can be ticked off in a notes app. As the page: the budget only once he gave one, and a

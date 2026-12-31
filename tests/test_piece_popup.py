@@ -357,7 +357,7 @@ class PiecePopUp(AppCase):
             page = self.client.get(f"/slot/{sid}", query_string=query).data.decode()
             self.assertIn(f'<a href="/#card-{sid}">', page, query)
             self.assertNotIn("Back to the outfit", page, query)
-            self.assertIn('<a href="/" class="on" aria-current="page">Wardrobe</a>', page, query)
+            self.assertIn('<a href="/" class="on" aria-current="page">My wardrobe</a>', page, query)
         # An occasion that is not one is left out of the way back.
         page = self.client.get(f"/slot/{sid}", query_string={"from": "outfit", "at": "a~b", "occasion": "<x>"}).data.decode()
         self.assertIn('href="/outfits?at=a~b"', page)

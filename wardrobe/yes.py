@@ -224,5 +224,6 @@ def answered(label: str, occasion: str, pieces: list[dict], row: list[str], key:
         elif fewer:
             shown = f"{called}, without the {names_of([name.lower() for name in fewer[:2]])}"
     return {"title": shown, "called": called,
-            "thumbs": [{"name": name, "image_url": piece.get("image_url") or "", "hex": piece.get("hex") or "#cccccc"}
+            "thumbs": [{"name": name, "image_url": piece.get("image_url") or "", "hex": piece.get("hex") or "#cccccc",
+                        "category": piece.get("category") or ""}
                        for name, piece in zip(names, pieces)]}

@@ -28,7 +28,7 @@
 # ══════════════════════════════════════════════════════════════════════════════
 
 [presets]
-# The budgets offered on Profile's Budget tab and in the welcome, by name, in €,
+# The budgets offered on The budget's page and in the welcome, by name, in €,
 # smallest first; "Other amount" is always offered after them. The last one is
 # shown with a "+" ("Full 1,000 €+"): for that much or more. Beside each, the
 # page says about how many pieces it plans for his kinds of wardrobe.

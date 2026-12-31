@@ -114,6 +114,8 @@ def _check(data: dict) -> None:
             raise ConfigError(f"pictures.{name} must be true or false")
     if not isinstance(pictures.get("more_only_on_yes", True), bool):     # (missing: true, see more_only_on_yes)
         raise ConfigError("pictures.more_only_on_yes must be true or false")
+    if not isinstance(pictures.get("on_yes", False), bool):     # (missing: false, app.draw_on_yes)
+        raise ConfigError("pictures.on_yes must be true or false")
     for name in ("per_day", "per_customer_per_day"):
         value = pictures.get(name)
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -645,7 +647,7 @@ USED_UP = {
 }
 
 
-def request(pieces: list[dict], again: bool = False, shot: str = FRONT) -> Look | None:
+def request(pieces: list[dict], again: bool = False, shot: str = FRONT, asked: bool = True) -> Look | None:
     """Start drawing one picture of an outfit, or say where that picture stands. None while AI pictures are off.
 
     `shot`: the front picture, or the name of one made from it ([poses], [scenes]). One of those needs the front
@@ -654,6 +656,8 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT) -> Look 
     Asking twice never pays twice: a finished picture is returned as it is
     (unless `again` asks for a new version), and one being drawn is left alone.
     Each of an outfit's pictures is one picture of the day's allowance.
+    `asked`: he pressed for it. A picture drawn because he added the outfit (app.draw_on_yes) is not counted as one
+    he asked for (trial.py).
     """
     chosen = service()
     if chosen is None:
@@ -699,7 +703,8 @@ def request(pieces: list[dict], again: bool = False, shot: str = FRONT) -> Look 
         allowance = limits["per_customer_per_day"]
         said = USED_UP[used_up].format(pictures="picture" if allowance == 1 else f"{allowance} pictures")
         return refused(said + hint, "limit")
-    db.note_event("picture")        # for the owner's count of a trial (trial.py)
+    if asked:
+        db.note_event("picture")    # for the owner's count of a trial (trial.py)
     lost = row is not None and row["status"] == "ready" and look is None    # its file was deleted by hand
     if db.start_look(key, chosen.tag, now - STALE_SECONDS, now - QUEUE_SECONDS, again=again or lost, owner=owner,
                      made_from=anchor):
