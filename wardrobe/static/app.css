@@ -635,6 +635,15 @@ main:has(> .flash ~ .flash, > .flash ~ .above-looks > .demo) .looks { --told: ca
 .tile .cap .cap-price { font-weight: var(--w-strong); font-size: var(--t-s); }
 .tile .cap .cap-store { color: #6b6964; }
 .tile .cap .cap-store:empty { display: none; }
+/* In a small box (under a message at the top of the page, on a short phone: the stage under 260px wide) three lines
+   under each photo would leave the photo some 30px. There the photo fills its tile and only the price lies on it, on
+   a small white label; the name and the store are still read out, and the list under the outfit shows them. */
+@container (max-width: 259.98px) {
+  .collage .tile { padding: 0; }
+  .tile .cap { position: absolute; left: 3px; bottom: 3px; max-width: calc(100% - 6px); margin: 0; padding: 0 4px; background: rgba(255, 255, 255, .92); }
+  .tile .cap :is(.cap-name, .cap-store) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tile .cap .cap-price { font-size: var(--t-xs); }
+}
 /* The AI picture lies over the pieces' photos, in the same 2:3 box, and fades in when it arrives (htmx-added is on
    new content for a moment). Inside it, at the bottom left, the label 'AI picture': white on a dark veil (7.7:1 on
    the studio grey), in fixed colours because the picture is light in dark mode too. Only the dots go on it besides. */
@@ -949,7 +958,7 @@ p.look-msg { width: max(100%, 272px); margin: 0 min(0px, (100% - 272px) / 2) var
     padding: var(--s-2); pointer-events: none;
   }
   .about-head h2, .about-head .board-cost { background: rgba(27, 27, 26, .78); color: #fff; padding: var(--s-1) var(--s-2); }
-  .slide .about-head h2 { flex: 0 1 auto; max-width: 36%; font-size: var(--t-m); line-height: 1.25; }
+  .slide .about-head h2 { flex: 0 1 auto; max-width: 36%; min-width: min-content; font-size: var(--t-m); line-height: 1.25; }   /* (never narrower than its longest word) */
   .about-head .about-meta { flex: none; }
   .about-head .count { display: none; }       /* the line under the outfits says how many there are */
   .about-head .board-cost { margin: 0; font-size: var(--t-m); line-height: var(--lh-m); }

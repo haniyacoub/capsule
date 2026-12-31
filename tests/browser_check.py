@@ -6649,23 +6649,39 @@ def run(base: str) -> None:
 
         def tile_captions_whole():
             # Each piece's photo in an outfit without its picture yet has the same three lines under it: the piece, its
-            # price and its store. The price is never cut off, and no two tiles overlap or leave their box.
+            # price and its store. The price is never cut off, and no two tiles overlap or leave their box. Measured on
+            # the outfit of the page with the most pieces (five stand three and two), which leave each the least room.
+            # In a small box (on a phone right after a yes, when the message at the top of the page takes room: here
+            # the stage is made 230px wide on a 390 x 664 screen) three lines would leave the photo some 30px, the
+            # blank boxes of before: there the photo fills its tile and only the price lies on it. No photo is ever
+            # under 40px tall.
             page.goto(base + "/outfits", wait_until="networkidle")
-            page.evaluate("() => document.querySelectorAll('#reel .slide:first-child .look-pic').forEach(p => p.remove())")
-            for width in (320, 390, 1280):
-                page.set_viewport_size({"width": width, "height": 860})
+            pieces = page.evaluate("""() => { const slides = [...document.querySelectorAll('#reel .slide:not(.more-slide)')];
+                const count = s => s.querySelectorAll('.collage .tile').length, most = slides.reduce((a, b) => count(b) > count(a) ? b : a);
+                most.dataset.most = '1'; most.querySelectorAll('.look-pic').forEach(p => p.remove()); return count(most); }""")
+            assert pieces >= 3, f"the outfit with the most pieces has {pieces}"
+            for width, height, small in ((320, 860, False), (390, 860, False), (1280, 860, False), (390, 664, True)):
+                page.set_viewport_size({"width": width, "height": height})
+                if small:
+                    page.evaluate("() => document.querySelector('.looks').style.setProperty('--stage-w', '230px')")
                 page.wait_for_timeout(150)
-                seen = page.evaluate("""() => { const box = el => el.getBoundingClientRect(), slide = document.querySelector('#reel .slide');
+                seen = page.evaluate("""() => { const box = el => el.getBoundingClientRect(), slide = document.querySelector('#reel .slide[data-most]');
                     const all = box(slide.querySelector('.collage')), tiles = [...slide.querySelectorAll('.collage .tile')];
                     const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
                     return tiles.map(t => { const price = t.querySelector('.cap-price'), r = box(t);
                         return {name: t.querySelector('.cap-name').innerText.trim(), price: price.innerText.trim(), store: t.querySelector('.cap-store').innerText.trim(),
-                                whole: price.scrollWidth <= price.clientWidth + 1 && box(t.querySelector('.cap')).bottom <= r.bottom,
+                                named: box(t.querySelector('.cap-name')).width > 1 && box(t.querySelector('.cap-store')).width > 1,
+                                whole: price.scrollWidth <= price.clientWidth + 1 && box(price).width > 1 && box(t.querySelector('.cap')).bottom <= r.bottom,
                                 photo: box(t.querySelector('.pic')).height, inside: r.left >= all.left - 1 && r.right <= all.right + 1 && r.bottom <= all.bottom + 1,
                                 alone: !tiles.some(o => o !== t && meet(r, box(o)))}; }); }""")
-                assert seen, "the first outfit has no tiles"
-                assert all(t["name"] and t["price"] and t["store"] and t["whole"] and t["inside"] and t["alone"] and t["photo"] >= 40 for t in seen), \
-                    f"at {width}px a piece's tile lacks its name, price or store, cuts one off, or is out of its place: {seen}"
+                where = f"at {width} x {height}" + (" in a small box" if small else "")
+                assert len(seen) == pieces and all(t["price"] and t["whole"] and t["inside"] and t["alone"] and t["photo"] >= 40 for t in seen), \
+                    f"{where} a piece's tile lacks its price, cuts it off, is out of its place, or its photo is under 40px tall: {seen}"
+                if small:
+                    assert not any(t["named"] for t in seen), f"{where} the name and store still take the photo's room: {seen}"
+                else:
+                    assert all(t["name"] and t["store"] and t["named"] for t in seen), f"{where} a piece's tile lacks its name or store: {seen}"
+            page.evaluate("() => document.querySelector('.looks').style.removeProperty('--stage-w')")
             page.set_viewport_size({"width": 1280, "height": 860})
 
         def full_size_is_larger_and_labelled():
