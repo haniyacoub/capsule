@@ -53,7 +53,7 @@ auto   = false     # true: draw an outfit's picture as soon as it is looked at
 # that he sees one worn before he taps anything. Once a day for each customer at the
 # most, never after Shuffle, a "Not for me" or another choice of outfits. (A picture
 # that is there already is simply shown, and costs nothing.)
-first  = false     # true: draw it; false: its pieces show until "See it worn" is pressed
+first  = true      # false: its pieces show until "See it worn" is pressed
 on_yes = true      # false: there too only when "See it worn" is pressed
 photos = true      # people may upload a photo of themselves to be the model
 # "More photos" (five more pictures) and "See it move" (a video) are offered only on
