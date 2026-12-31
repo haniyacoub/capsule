@@ -31,7 +31,7 @@
   --bg: #f6f5f2;          /* the page */
   --surface: #ffffff;     /* cards, the pop-up, the tab bar */
   --soft: #efede8;        /* quiet fills: control tracks, status lines (ink on it 14.7:1) */
-  --ink: #1b1b1a;         /* text, links, main buttons, whatever is selected, focus rings: 15.8:1 */
+  --ink: #1b1b1a;         /* text, links, whatever is selected, focus rings: 15.8:1 */
   --muted: #6b6964;       /* secondary text: 5.0:1, 5.5:1, and 4.7:1 on --soft */
   --line: #e2e0da;        /* dividers only: too faint to be the only edge of a control */
   --field: #8a8780;       /* edges of inputs and secondary buttons: 3.3:1, 3.6:1 */
@@ -40,6 +40,9 @@
      Everything else, good news included, is said in ink. */
   --ok: #8a5a00;          /* a size to check (the cut runs large, between sizes, sizes not checked): 5.4:1 / 5.9:1 */
   --poor: #a8322a;        /* over budget, sold out or not made in your size: 6.1:1 / 6.7:1 */
+  /* The one accent: the main button of a page, and nothing else. */
+  --go: #1f4d3a;          /* 8.8:1, 9.6:1; the words on it (--on-go) 9.6:1 */
+  --on-go: #ffffff;
   --photo: #ecebe7;       /* behind every product photo and the AI picture. Photos are shot on
                              light grounds, so this stays light in dark mode too */
   /* Spacing, on a 4px grid, and the gutter: the space between the screen's edge and the content. */
@@ -88,6 +91,8 @@
     --field: #77756f;     /* 4.0:1, 3.6:1 */
     --ok: #e6b75e;        /* 9.6:1, 8.7:1 */
     --poor: #f18e84;      /* 7.4:1, 6.7:1 */
+    --go: #7fc4a0;        /* 9.0:1, 8.1:1; the words on it 9.0:1 */
+    --on-go: #141413;
   }
 }
 
@@ -222,13 +227,13 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: v
 .lead { color: var(--muted); font-size: var(--t-s); line-height: var(--lh-s); margin: 0 0 12px; }
 
 /* ── Buttons, chips, the quality number ──────────────────────────────────── */
-/* A page has one main button: filled with ink, in the heavier weight, 48px tall on phones and 44px on computers
+/* A page has one main button: filled with the one accent colour, dark green, in the heavier weight, 48px tall on phones and 44px on computers
    ("Add to my wardrobe", "Save profile", "Log in"). Every other button is an outline with a --field edge and
    regular text: .ghost, and every .small one (44px tall), filled or not. All are square. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
   min-height: 48px; padding: 0 20px; border-radius: var(--r-ui);
-  border: 1px solid var(--ink); background: var(--ink); color: var(--bg);
+  border: 1px solid var(--go); background: var(--go); color: var(--on-go);
   font-weight: var(--w-strong); font-size: var(--t-m); text-decoration: none; cursor: pointer;
 }
 .btn.ghost, .btn.small { background: none; color: var(--ink); border-color: var(--field); font-weight: var(--w-text); }
@@ -574,9 +579,17 @@ main:has(> .flash ~ .flash, > .flash ~ .above-looks > .demo) .looks { --told: ca
   main:has(> .looks) {
     --told: 0px; --least: 150px; --dock-room: 80px;
     --stage-w: min(100vw - var(--side-l) - var(--side-r), max(var(--least),
-                   (100svh - 54px - 4px - var(--told) - var(--dock-room) - var(--tabs-h, 57px) - env(safe-area-inset-bottom) - 6px) * 2 / 3));
+                   (100svh - 54px - 4px - var(--told) - var(--name-h) - var(--strip-h) - var(--words) - var(--dock-room) - var(--tabs-h, 57px) - env(safe-area-inset-bottom) - 6px) * 2 / 3));
+    --name-h: 40px;                                                    /* the outfit's name and price, under the picture */
+    --strip-h: 76px;                                                   /* its pieces, small, under them */
+    --under: calc(var(--name-h) + var(--strip-h));
+    --words: clamp(0px, (100svh - 759.98px) * 1000, 60px);             /* on a tall phone the row of words is on the first screen too */
+    --pic-h: calc(var(--stage-w) * 3 / 2);
+    --wide: calc(100vw - var(--side-l) - var(--side-r));
     --row-room: calc(var(--s-2) + 44px + var(--s-2));                  /* the row of words, 8px above and below it */
   }
+  /* An outfit that says why it fits his brief has that line, two lines at most, on the first screen as well. */
+  main:has(> .looks .about-why) { --words: clamp(0px, (100svh - 759.98px) * 1000, 90px); }
   main:has(> .looks):has(.over-short) { --dock-room: 98px; }
   main:has(> .looks.saved) { --dock-room: 0px; }     /* (after the rule above: My outfits has no bar at all) */
   main:has(> .above-looks > .demo) { --row-room: calc(var(--s-2) + 44px + var(--s-1) + var(--t-s) * var(--lh-s) + 2 * var(--s-2) + var(--s-2)); }
@@ -599,15 +612,18 @@ main:has(> .flash ~ .flash, > .flash ~ .above-looks > .demo) .looks { --told: ca
   width: var(--stage-w);
 }
 .collage, .look-pic { aspect-ratio: 2 / 3; border-radius: 0; overflow: hidden; background: var(--photo); }
-.collage { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 1px; }
-.collage.c2 { grid-template-columns: 1fr; }
-.collage.c3 .tile:first-child { grid-column: span 2; }   /* three pieces: the top across, trousers and shoes below */
-.collage.c5 .tile:first-child { grid-row: span 2; }      /* five: the coat gets a tall tile */
+/* The pieces, laid out the same way in every outfit and without gaps: what is worn on top in the first row, trousers
+   and shoes in the second (three and two for five pieces; the top across for three). Each on white, its photo whole,
+   and under it its name, price and store. */
+.collage { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--s-1); background: none; }
+.collage .tile { grid-column: span 3; }
+.collage.c1 .tile, .collage.c3 .tile:first-child { grid-column: span 6; }
+.collage.c5 .tile:nth-child(-n+3), .collage:is(.c6, .c7, .c8, .c9) .tile { grid-column: span 2; }
 /* The band across the top ("See it worn", and what is being drawn) has a strip of the box to itself, so it lies over
    no piece: it hid the collar of every shirt. */
 .stage:has(.look-bar.band) .collage { padding-top: 60px; }
 .stage:has(.look-pic) .collage { visibility: hidden; }   /* under the AI picture: it keeps its room, so nothing moves */
-.tile { position: relative; display: block; min-height: 0; padding: 0; border: 0; background: var(--photo); cursor: pointer; text-decoration: none; }
+.tile { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: var(--s-2); border: 0; background: #fff; cursor: pointer; text-decoration: none; }
 /* Focus on a tile: a dark ring with a white one inside it, drawn over the photo (the collage clips
    anything outside). Fixed colours, not the theme's: the tiles are light in dark mode too. */
 .tile:focus-visible { outline: none; }
@@ -615,22 +631,18 @@ main:has(> .flash ~ .flash, > .flash ~ .above-looks > .demo) .looks { --told: ca
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   outline: 2px solid #1b1b1a; outline-offset: -2px; box-shadow: inset 0 0 0 4px #fff;
 }
-.tile .pic { width: 100%; height: 100%; background: none; border-radius: 0; }
+.tile .pic { flex: 1 1 0; width: 100%; height: auto; min-height: 0; background: none; border-radius: 0; }
 .tile .pic.noimg { background: var(--sw); }
 .tile .pic::after { display: none; }
+.tile .pic .fb { display: none; }          /* the caption under it names the piece */
+.tile .pic.drawn.noimg { background-color: #fff; }
 .tile .pic img { object-fit: contain; object-position: center; }   /* the whole product, never cropped */
-.tile .cap {
-  position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px);
-  font-size: var(--t-xs); line-height: var(--lh-xs); letter-spacing: .12em; text-transform: uppercase;
-  padding: 2px 6px; background: rgba(255, 255, 255, .88); color: #1b1b1a;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-/* A tile too narrow for "WEEKDAY · 180 €" (a phone's: about 95px wide) says the price alone instead of cutting the
-   store's name to "WEEKDA…": the list of pieces under the picture names each piece's store. */
-.tile { container: tile / inline-size; }
-@container tile (max-width: 149.98px) {
-  .tile .cap-store { display: none; }
-}
+/* Fixed colours, as the tile is white in dark mode too: 17:1, and the store 5.9:1. */
+.tile .cap { flex: none; display: grid; margin-top: var(--s-1); color: #1b1b1a; font-size: var(--t-xs); line-height: var(--lh-s); }
+.tile .cap > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--w-text); }
+.tile .cap .cap-price { font-weight: var(--w-strong); font-size: var(--t-s); }
+.tile .cap .cap-store { color: #6b6964; }
+.tile .cap .cap-store:empty { display: none; }
 /* The AI picture lies over the pieces' photos, in the same 2:3 box, and fades in when it arrives (htmx-added is on
    new content for a moment). Inside it, at the bottom left, the label 'AI picture': white on a dark veil (7.7:1 on
    the studio grey), in fixed colours because the picture is light in dark mode too. Only the dots go on it besides. */
@@ -928,37 +940,47 @@ p.look-msg { width: max(100%, 272px); margin: 0 min(0px, (100% - 272px) / 2) var
      outfit with such a line leaves free there (so it is on the first screen of a 390 x 844 phone, above the bar with
      the answers). Two lines at most to the eye (a long list of pieces ends in "…"); a screen reader hears it whole. */
   .slide > .about > .about-why {
-    position: absolute; top: calc(var(--s-4) + var(--s-1) + var(--stage-w) * 3 / 2 + var(--row-room)); left: var(--gutter); right: var(--gutter);
+    position: absolute; top: calc(var(--s-4) + var(--s-1) + var(--pic-h) + var(--under) + var(--row-room)); left: var(--gutter); right: var(--gutter);
     margin: 0; padding: 0 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   }
-  .slide:has(> .about > .about-why) .collage { margin-bottom: calc(var(--row-room) + 2 * var(--t-s) * var(--lh-s) + var(--s-2)); }
+  .slide:has(> .about > .about-why) .stage:has(.look-pic) .collage { margin-bottom: calc(var(--row-room) + 2 * var(--t-s) * var(--lh-s) + var(--s-2)); }
+  .slide:has(> .about > .about-why) .collage { margin-bottom: calc(var(--under) + var(--row-room) + 2 * var(--t-s) * var(--lh-s) + var(--s-2)); }
   .slide > .about > .about-head {
-    position: absolute; z-index: 1; top: calc(var(--s-4) + var(--s-1)); left: calc(50% - var(--stage-w) / 2);
-    width: var(--stage-w); height: calc(var(--stage-w) * 3 / 2);
-    flex-wrap: nowrap; align-items: flex-end; justify-content: space-between; gap: var(--s-2);
-    padding: var(--s-2); pointer-events: none;
+    position: absolute; z-index: 1; top: calc(var(--s-4) + var(--s-1) + var(--pic-h)); left: var(--gutter); right: var(--gutter);
+    height: var(--name-h); flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 0; pointer-events: none;
   }
-  .about-head h2, .about-head .board-cost { background: rgba(27, 27, 26, .78); color: #fff; padding: var(--s-1) var(--s-2); }
-  .slide .about-head h2 { flex: 0 1 auto; max-width: 36%; font-size: var(--t-m); line-height: 1.25; }
+  .slide .about-head h2 { flex: 0 1 auto; min-width: 0; font-size: var(--t-l); line-height: 1.1; }
   .about-head .about-meta { flex: none; }
   .about-head .count { display: none; }       /* the line under the outfits says how many there are */
-  .about-head .board-cost { margin: 0; font-size: var(--t-m); line-height: var(--lh-m); }
-  .stage .ai-chip { left: auto; right: var(--s-2); bottom: calc(var(--s-2) + var(--t-m) * var(--lh-m) + 2 * var(--s-1) + var(--s-1)); }
-  .vid:not([data-turns]) .vid-box .ai-chip { margin-left: 0; margin-right: 7.8125%; }   /* on the clip, as at the left */
-  .spots { --chip-clear: 0px; }               /* no label at the bottom left to keep clear of */
-  @container (max-width: 259.98px) { .stage .ai-chip { padding: 2px var(--s-1); letter-spacing: .06em; } }
+  .about-head .board-cost { margin: 0; font-size: var(--t-l); line-height: 1.1; }
   /* The room under the picture for the row of words: every outfit leaves it free, and the row lies over it. Its
      place in the page is right before the outfits (it starts where they start), so it is moved down by the picture's
      height. It is the same on every outfit, so the row stays put while they are swiped. */
-  .slide .collage { margin-bottom: var(--row-room); }
-  /* Until the AI picture is there, the pieces' photos fill the same box. Their prices are at the foot of each photo,
-     so the photos end above a strip at the box's foot (the box's own grey), where the name and the price lie: as tall
-     as the longest name takes ("Everyday, smart casual", three lines in the 36% it has). */
-  .slide .collage { padding-bottom: calc(3 * var(--t-m) * 1.25 + 2 * var(--s-1) + 2 * var(--s-2)); }
+  .slide .collage { margin-bottom: calc(var(--under) + var(--row-room)); }
+  /* Until the picture is there, the pieces are where it will be, as wide as the page, and "See it worn" (or how the
+     drawing is going) stands where the row of small pieces will be. So nothing else moves when it arrives. */
+  .stage .collage { width: var(--wide); height: var(--pic-h); aspect-ratio: auto; margin-left: calc((100% - var(--wide)) / 2); }
+  .stage:has(.look-bar.band):not(:has(.look-pic)) .collage { padding-top: 0; }
+  .stage:not(:has(.look-pic)) .band {
+    top: calc(var(--pic-h) + var(--name-h)); left: calc((100% - var(--wide)) / 2); right: auto; width: var(--wide); height: calc(var(--strip-h) - var(--s-2));
+    flex-wrap: nowrap; background: var(--surface); color: var(--ink); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .stage:not(:has(.look-pic)) .band .btn { background: none; border-color: var(--ink); color: var(--ink); font-weight: var(--w-strong); }
+  .stage:not(:has(.look-pic)) .band :focus-visible { outline-color: var(--ink); }
+  .stage:not(:has(.look-pic)) .band .spin { border-color: var(--line); border-top-color: var(--ink); }
+  /* Once it is there: worn first. The same tiles are one row of small ones under the name, each with its price. */
+  .stage:has(.look-pic) .collage {
+    visibility: visible; padding: 0; height: var(--strip-h); margin-top: calc(var(--pic-h) + var(--name-h)); margin-bottom: var(--row-room);
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  }
+  .stage:has(.look-pic) .collage .tile { grid-column: auto; grid-row: auto; padding: var(--s-1); }
+  .stage:has(.look-pic) .tile :is(.cap-name, .cap-store) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .stage:has(.look-pic) .tile .cap { margin-top: 2px; text-align: center; }
+  .stage:has(.look-pic) .tile .cap-price { font-size: var(--t-xs); }
   main:has(> .looks) { position: relative; }
   main:has(> .looks) > .above-looks {
     position: absolute; z-index: 2; left: var(--side-l); right: var(--side-r);
-    margin-top: calc(var(--s-1) + var(--stage-w) * 3 / 2 + var(--s-2));
+    margin-top: calc(var(--s-1) + var(--pic-h) + var(--under) + var(--s-2));
     display: flex; flex-direction: column; gap: var(--s-1);
   }
   .above-looks > .demo { order: 1; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2146,7 +2168,6 @@ main > .said.in-sight { position: sticky; top: var(--s-2); z-index: 38; box-shad
 .blur-bar.w2 { width: 7.5em; }
 .blur-bar.w3 { width: 5.5em; }
 .veiled { user-select: none; }
-.tile .cap.veiled { display: block; line-height: 0; padding: 6px 7px; }     /* on the drawing's white caption */
 .row-product.veiled { display: block; padding: 3px 0; }
 .piece-price.veiled .blur-bar { width: 3.4em; }
 p.veiled { display: flex; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-1) 0; }

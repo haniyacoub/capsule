@@ -20,7 +20,7 @@ import random
 import re
 import secrets
 import sys
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from flask import (Flask, Response, abort, flash, g, get_flashed_messages, redirect, render_template, request,
@@ -1432,7 +1432,10 @@ def create_app() -> Flask:
                     sold={s.slot["id"]: s for s in w.slots if s.sold_out},
                     looks_on=looks_on, videos_on=videos_on, turn_seconds=(videos.rules() or {}).get("turn_seconds", 6),
                     said=said,      # what a change just made from an outfit did, over the outfits (change_said)
-                    auto=looks_on and looks.load_rules()["pictures"]["auto"] and not looks.held_off())
+                    auto=looks_on and looks.load_rules()["pictures"]["auto"] and not looks.held_off(),
+                    # Outfits just opened: not another choice of them, a shuffle, or the page after an answer or a swap.
+                    auto_first=looks_on and not (request.args.keys() - {"occasion"}) and occasion == "all"
+                               and answer is None and not removed and first_by_itself())
 
     @app.get("/outfits/piece")
     def outfits_piece():
@@ -1565,6 +1568,10 @@ def create_app() -> Flask:
         making a photo from the AI picture of a customer who has not yet agreed to that (looks.needs_ok)."""
         key = request.form.get("key", "")
         pieces = pieces_of(key)
+        # Sent by the page itself, not by a tap (app.js, 7): where it no longer applies, nothing is drawn or said.
+        by_itself = request.form.get("by_itself") == "1"
+        if by_itself and (pieces is None or not (looks.load_rules()["pictures"]["auto"] or first_by_itself())):
+            return "", 204
         if pieces is None:
             abort(409, "That outfit no longer exists — reload the page.")
         by_htmx = bool(request.headers.get("HX-Request"))
@@ -1651,7 +1658,9 @@ def create_app() -> Flask:
             if not agreed:
                 return ask_first(f"send:{shot}", shot if again else looks.FRONT)
             looks.agree_to_sending_again()
-        look = looks.request(pieces, again=again, shot=shot)
+        if by_itself:
+            db.set_setting("first_drawn", date.today().isoformat())
+        look = looks.request(pieces, again=again and not by_itself, shot=shot, asked=not by_itself)
         if look is None:
             abort(404)                      # AI pictures are switched off
         photos = looks.gallery(pieces) or []
@@ -1960,6 +1969,12 @@ def create_app() -> Flask:
         return redirect(url_for("outfits_page", occasion=occasion, at=sig or None,
                                 removed=key if want == "remove" else None, **row,
                                 _anchor=f"outfit-{back.key}" if back else None))
+
+    def first_by_itself() -> bool:
+        """May the first outfit he sees be drawn without a tap (config/looks.toml, first)? Once a day at the most, so
+        that a changed budget or plan does not draw a new first outfit each time."""
+        return (looks.load_rules()["pictures"].get("first", False) and not looks.held_off() and not guests.is_guest()
+                and db.get_setting("first_drawn") != date.today().isoformat())
 
     def draw_on_yes(pieces: list[dict]) -> None:
         """An outfit he adds is drawn on the model without another tap (config/looks.toml, on_yes): My wardrobe shows
