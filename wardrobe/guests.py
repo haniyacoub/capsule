@@ -79,7 +79,7 @@ BY_ENDPOINT = {
                      "video_file", "look_full", "profile_picture", "profile_model"), "pictures"),
     **dict.fromkeys(("settings", "budget_page", "profile_page", "profile_sizes_ok", "profile_style_brief", "profile_style_say",
                      "profile_photo", "profile_photo_file", "welcome"), "you"),
-    **dict.fromkeys(("outfits_buy", "list_page", "list_csv", "list_markdown",
+    **dict.fromkeys(("outfits_buy", "list_page",
                      "went"),       # a followed store link, told by a customer's page (trial.py): a visitor has none
                     "shop"),
 }

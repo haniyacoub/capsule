@@ -1,9 +1,7 @@
 """Size check, saved outfits, and the shopping list."""
-import csv
-import io
 import re
 import unittest
-from dataclasses import replace
+from pathlib import Path
 
 from wardrobe import catalog, db, export, outfits, paths, programmes, selection, sizecheck, sizes, yes
 from wardrobe import profile as profile_mod
@@ -153,14 +151,15 @@ class SavedOutfits(AppCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn('<span>Take out of my wardrobe</span>', r.data.decode())
         self.assertEqual(db.saved_keys(), {key})
-        page = self.client.get("/outfits?occasion=saved").data.decode()
+        page = self.client.get("/my-outfits").data.decode()
         self.assertIn(f'id="outfit-{key}"', page)
-        self.assertIn("My outfits 1", self.client.get("/outfits").data.decode())
+        self.assertIn("My outfits 1</a>", page)
+        self.assertNotIn("/my-outfits", self.client.get("/outfits").data.decode(), "Outfits does not lead to them")
 
         r = self.client.post("/outfits/save", data={"key": key}, headers=HX)
         self.assertIn('<span>Add to my wardrobe</span>', r.data.decode())
         self.assertEqual(db.saved_keys(), set())
-        self.assertIn("No outfits in your wardrobe yet", self.client.get("/outfits?occasion=saved").data.decode())
+        self.assertIn("No outfits in your wardrobe yet", self.client.get("/my-outfits").data.decode())
 
     def test_the_heart_does_what_it_showed_also_on_a_page_out_of_date(self):
         # The heart's form says what it asks for. A filled heart asks to remove: on a page gone out of date (the outfit
@@ -182,17 +181,38 @@ class SavedOutfits(AppCase):
             self.assertIn('<span>Add to my wardrobe</span>', r.data.decode())
             self.assertEqual(db.saved_keys(), set(), "a filled heart tapped twice saved the outfit again")
 
-    def test_the_saved_chip_counts_at_once(self):
-        # With the button's new state comes the "My outfits" chip with its new number, to take the place of the one
-        # on the page (HTMX swaps it in for the chip that leads there): "My outfits 1" the moment he says yes to an
-        # outfit, "My outfits" again when it is taken out.
+    def test_outfits_has_no_word_for_the_ones_he_added(self):
+        # Outfits is for outfits on offer. The ones he said yes to are part of My wardrobe: their page (My outfits)
+        # has that tab lit, and its row leads back there and says how many there are. Outfits' own row has no word
+        # for them (it had the chip "My outfits 2"), and the button's answer brings no chip with it.
         key, _ = self.first_key()
-        swapped_in = r"""<a class="chip-link" href="/outfits\?occasion=saved" hx-swap-oob="outerHTML:.chips a\[href\$='occasion=saved'\]">My outfits%s</a>"""
-        self.assertRegex(self.client.get("/outfits").data.decode(), r'<a class="chip-link" href="/outfits\?occasion=saved">My outfits</a>')
         saved = self.client.post("/outfits/save", data={"key": key, "want": "save"}, headers=HX).data.decode()
-        self.assertRegex(saved, swapped_in % " 1")
-        removed = self.client.post("/outfits/save", data={"key": key, "want": "remove"}, headers=HX).data.decode()
-        self.assertRegex(removed, swapped_in % "")
+        self.assertNotIn("chip-link", saved)
+        self.assertNotIn("hx-swap-oob", saved)
+        row = re.compile(r'<div class="chips" role="group" aria-label="([^"]+)">(.*?)</div>', re.S)
+        on_offer = self.client.get("/outfits").data.decode()
+        label, words = row.search(on_offer).groups()
+        self.assertEqual(label, "Which outfits")
+        self.assertNotIn("My outfits", words)
+        self.assertNotIn("/my-outfits", words)
+        self.assertIn('<a href="/outfits" class="on" aria-current="page">Outfits</a>', on_offer)
+        mine = self.client.get("/my-outfits").data.decode()
+        label, words = row.search(mine).groups()
+        self.assertEqual(label, "Where you are")
+        self.assertEqual(re.findall(r'<a class="chip-link[^"]*" href="([^"]+)"', words), ["/", "/my-outfits"])
+        self.assertRegex(words, r'<a class="chip-link to-wardrobe" href="/"><svg.*?</svg>My wardrobe</a>')
+        self.assertIn('<a class="chip-link on" href="/my-outfits" aria-current="page">My outfits 1</a>', words)
+        self.assertIn('<a href="/" class="on" aria-current="page">My wardrobe</a>', mine)
+        self.assertNotIn('<a href="/outfits" class="on"', mine)
+        self.assertNotIn("Shuffle", mine)
+        # An address from before it moved leads to where it is now, with whatever else it said.
+        old = self.client.get(f"/outfits?occasion=saved&removed={key}")
+        self.assertEqual((old.status_code, old.headers["Location"]), (302, f"/my-outfits?removed={key}"))
+        self.assertEqual(self.client.get("/outfits?occasion=saved").headers["Location"], "/my-outfits")
+        # My wardrobe leads to it twice: "See them large", and each outfit's own card.
+        home = self.client.get("/").data.decode()
+        self.assertIn('<a href="/my-outfits">See them large</a>', home)
+        self.assertIn(f'<a href="/my-outfits#outfit-{key}">', home)
 
     def test_under_saved_the_heart_removes_the_outfit_from_the_page_with_undo(self):
         # Under Saved the heart takes the outfit off the page (it is sent as a plain form, with JavaScript too), the
@@ -203,7 +223,7 @@ class SavedOutfits(AppCase):
             self.client.post("/outfits/save", data={"key": outfit.key, "want": "save"}, headers=HX)
         key = boards[0].key
         before = next(fav for fav in db.list_saved() if fav["key"] == key)
-        page = self.client.get("/outfits?occasion=saved").data.decode()
+        page = self.client.get("/my-outfits").data.decode()
         form = page[page.index('<form class="save"'):]
         form = form[:form.index("</form>")]
         self.assertNotIn("hx-post", form)
@@ -214,7 +234,7 @@ class SavedOutfits(AppCase):
 
         r = self.client.post("/outfits/save", data={"key": key, "want": "remove", "on": "saved"})
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(r.headers["Location"], f"/outfits?occasion=saved&removed={key}")
+        self.assertEqual(r.headers["Location"], f"/my-outfits?removed={key}")
         page = self.client.get(r.headers["Location"]).data.decode()
         self.assertNotIn(f'id="outfit-{key}"', page, "the outfit removed is still on the Saved page")
         self.assertIn(f'id="outfit-{boards[1].key}"', page)
@@ -226,9 +246,9 @@ class SavedOutfits(AppCase):
         self.assertEqual(db.saved_keys(), {boards[1].key})
 
         r = self.client.post("/outfits/save", data={"key": key, "want": "restore", "on": "saved"})
-        self.assertEqual(r.headers["Location"], f"/outfits?occasion=saved#outfit-{key}")
+        self.assertEqual(r.headers["Location"], f"/my-outfits#outfit-{key}")
         self.assertEqual(next(fav for fav in db.list_saved() if fav["key"] == key), before)
-        page = self.client.get(f"/outfits?occasion=saved&removed={key}").data.decode()      # Back to the page that said so
+        page = self.client.get(f"/my-outfits?removed={key}").data.decode()      # Back to the page that said so
         self.assertIn(f'id="outfit-{key}"', page)
         self.assertNotIn("out of your wardrobe", page, "after Undo the page still says the outfit was removed")
         # Undo asked twice changes nothing; an outfit that was never removed and no longer exists is refused.
@@ -247,7 +267,7 @@ class SavedOutfits(AppCase):
         catalog.update(lambda cat: cat["candidates"].clear())      # even if the catalogue is wiped
         after = db.list_saved()[0]
         self.assertEqual(after["pieces"], before["pieces"])
-        page = self.client.get("/outfits?occasion=saved").data.decode()
+        page = self.client.get("/my-outfits").data.decode()
         self.assertIn("changed", page)
         self.assertIn(before["pieces"][0]["name"], page)
 
@@ -257,11 +277,11 @@ class SavedOutfits(AppCase):
         arrows = re.compile(r'<button class="reel-nav (prev|next)"')
         boards, _ = outfits.generate(selection.build(), limit=4)
         self.client.post("/outfits/save", data={"key": boards[0].key}, headers=HX)
-        page = self.client.get("/outfits?occasion=saved").data.decode()
+        page = self.client.get("/my-outfits").data.decode()
         self.assertEqual(page.count("data-slide"), 1)
         self.assertEqual(arrows.findall(page), [])
         self.client.post("/outfits/save", data={"key": boards[1].key}, headers=HX)
-        self.assertEqual(arrows.findall(self.client.get("/outfits?occasion=saved").data.decode()), ["prev", "next"])
+        self.assertEqual(arrows.findall(self.client.get("/my-outfits").data.decode()), ["prev", "next"])
         self.assertEqual(arrows.findall(self.client.get("/outfits").data.decode()), ["prev", "next"])
 
     def test_saving_something_that_no_longer_exists_is_refused(self):
@@ -293,76 +313,30 @@ class ShoppingList(AppCase):
                 self.assertTrue(line.url.startswith("http"))
                 self.assertTrue(line.size)
 
-    def test_markdown_and_csv_say_the_same_thing(self):
-        sl = export.build(selection.build())
-        md = export.to_markdown(sl)
-        self.assertIn("DEMO DATA", md)
-        for g in sl.groups:
-            self.assertIn(f"## {g.label} — {g.pieces} pieces", md)
-        self.assertEqual(md.count("- [ ] "), sum(len(g.lines) for g in sl.groups))
-
-        rows = list(csv.DictReader(io.StringIO(export.to_csv(sl))))
-        self.assertEqual(len(rows), sum(len(g.lines) for g in sl.groups))
-        self.assertAlmostEqual(sum(float(r["total_eur"]) for r in rows), sl.total, places=2)
-        self.assertEqual(set(rows[0]), {"store", "slot", "product", "colour", "size", "quantity",
-                                        "unit_price_eur", "total_eur", "link", "notes"})
-
-    def test_the_text_file_says_a_budget_only_once_given_and_sizes_as_the_page_does(self):
-        # It said "budget 1,500 € · 859.02 € left" to someone who had given no budget (the example's), and "size M"
-        # where the page says "M (example size)".
-        w = selection.build()
-        given = export.to_markdown(export.build(replace(w, budget_known=True, example_sizes=False)))
-        self.assertIn(f" · budget {export._eur(w.budget)} · ", given)
-        none = export.to_markdown(export.build(replace(w, budget_known=False, example_sizes=False)))
-        self.assertNotIn("budget", none)
-        self.assertNotRegex(none, r" left$|over budget")
-        sizes = [line.size for g in export.build(w).groups for line in g.lines]
-        example = export.to_markdown(export.build(replace(w, budget_known=False, example_sizes=True)))
-        for size in sizes:
-            words = ("choose your size at the store" if size == "check" else
-                     f"size {size[:-8]} (example size, check)" if size.endswith(" (check)") else f"size {size} (example size)")
-            self.assertIn(f" — {words} — ", example)
-        self.assertNotIn("(example size)", none)
-
-    def test_things_to_check_travel_with_the_list(self):
-        w = selection.build()
-        view = next(s for s in w.slots if any(c.data["fit"] == "slim" and c.available for c in s.cands))
-        cand = next(c for c in view.cands if c.data["fit"] == "slim" and c.available)
-        self.client.post(f"/slot/{view.slot['id']}/pick", data={"candidate": cand.id}, headers=HX)
-        sl = export.build(selection.build())
-        line = next(line for g in sl.groups for line in g.lines if line.slot == view.slot["name"])
-        self.assertTrue(any(n.startswith("Fit: slim, sits close to the body.") for n in line.notes), line.notes)
-        self.assertIn("  - Fit: slim, sits close to the body.", export.to_markdown(sl))
-        self.assertIn("Fit: slim, sits close to the body.", export.to_csv(sl))
-
-    def test_pages_and_downloads(self):
+    def test_the_page_and_no_files_of_it(self):
+        # The list is a page of the app. It could also be downloaded (a spreadsheet, a text file) and printed by a
+        # button: nobody needs a second copy of what is in his wardrobe, so those are gone, and so are their addresses.
         page = self.client.get("/list")
         self.assertEqual(page.status_code, 200)
-        self.assertIn(b'href="/list.csv">Download for a spreadsheet (.csv)', page.data)
-        self.assertIn(b'href="/list.md">Download as plain text', page.data)
-        md = self.client.get("/list.md")
-        # "Download as plain text" gives a plain text file (review N16): shopping-list.txt, not a .md.
-        self.assertEqual(md.headers["Content-Disposition"], "attachment; filename=shopping-list.txt")
-        self.assertEqual(md.mimetype, "text/plain")
-        self.assertIn("# Shopping list", md.data.decode())
-        data = self.client.get("/list.csv")
-        self.assertTrue(data.data.decode("utf-8-sig").startswith("store,slot,product"))
+        said = page.get_data(as_text=True)
+        for gone in ("Download", "data-print", "list-tools", "/list.csv", "/list.md", ">Print<"):
+            self.assertNotIn(gone, said)
+        for address in ("/list.csv", "/list.md"):
+            self.assertEqual(self.client.get(address).status_code, 404, address)
+        self.assertFalse(hasattr(export, "to_csv") or hasattr(export, "to_markdown"))
+        script = (Path(__file__).resolve().parent.parent / "wardrobe" / "static" / "app.js").read_text()
+        self.assertNotIn("window.print", script)
 
-    def test_the_pieces_come_before_the_downloads(self):
-        # The list comes first, then its total, then the ways to take it along (download, print): on a phone the
-        # first screen shows the pieces to buy, not three buttons.
+    def test_the_pieces_come_first_then_the_total(self):
+        # The list comes first, then its total: on a phone the first screen shows the pieces to buy.
         having.the_whole_plan()
         html = self.client.get("/list").get_data(as_text=True)
         lead, store, total = html.find('class="lead list-lead"'), html.find('class="card store-list'), html.find('class="card grand')
-        tools = html.find('class="list-tools')
-        self.assertTrue(0 < lead < store < total < tools, (lead, store, total, tools))
-        self.assertIn('href="/list.csv">Download for a spreadsheet (.csv)', html[tools:])
-        self.assertIn("data-print", html[tools:])
+        self.assertTrue(0 < lead < store < total, (lead, store, total))
 
     def test_an_empty_wardrobe_still_gives_a_page(self):
         db.replace_slots([])
         self.assertIn(b"Nothing on your list yet", self.client.get("/list").data)
-        self.assertEqual(self.client.get("/list.md").status_code, 200)
 
 
 if __name__ == "__main__":

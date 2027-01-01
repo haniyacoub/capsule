@@ -487,17 +487,17 @@ class TheFilterRow(AppCase):
         self.assertEqual(profile_mod.load()["use"], list(kinds))
 
     def test_only_his_kinds_and_the_page_opens_on_his_only_one(self):
-        self.assertEqual(self.chips(), (["All", "Everyday", "Office", "My outfits"], ["All"]))
+        self.assertEqual(self.chips(), (["All", "Everyday", "Office"], ["All"]))
         self.tick("everyday", "street")
-        self.assertEqual(self.chips(), (["All", "Everyday", "Street", "My outfits"], ["All"]))
+        self.assertEqual(self.chips(), (["All", "Everyday", "Street"], ["All"]))
         self.tick("everyday", "office", "street")
-        self.assertEqual(self.chips()[0], ["All", "Everyday", "Street", "Office", "My outfits"])
+        self.assertEqual(self.chips()[0], ["All", "Everyday", "Street", "Office"])
         self.tick("street")
-        self.assertEqual(self.chips(), (["All", "Street", "My outfits"], ["Street"]), "his only kind")
+        self.assertEqual(self.chips(), (["All", "Street"], ["Street"]), "his only kind")
         self.tick("office")
-        self.assertEqual(self.chips(), (["All", "Office", "My outfits"], ["Office"]))
+        self.assertEqual(self.chips(), (["All", "Office"], ["Office"]))
         # An address that names a filter he does not dress for (a link from before) still says what it shows.
-        self.assertEqual(self.chips("/outfits?occasion=street"), (["All", "Street", "Office", "My outfits"], ["Street"]))
+        self.assertEqual(self.chips("/outfits?occasion=street"), (["All", "Street", "Office"], ["Street"]))
 
 
 # ── Profile and the welcome ────────────────────────────────────────────────────

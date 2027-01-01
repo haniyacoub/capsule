@@ -80,6 +80,85 @@ class APictureWithTheYes(WithPictures, AppCase):
                                  lambda *a, **k: {**rules, "pictures": {**rules["pictures"], "on_yes": on}})
 
 
+class MyOutfitsIsPartOfMyWardrobe(WithPictures, AppCase):
+    """The outfits he added, one at a time and large (/my-outfits): the page Outfits is, under My wardrobe's tab. It was
+    a filter of Outfits ("?occasion=saved"), so "See them large" on My wardrobe left for the Outfits tab."""
+
+    def setUp(self):
+        super().setUp()
+        self.switch_on()
+        self.outfit = some_outfits(1)[0]
+        self.client.post("/outfits/save", data={"key": self.outfit.key, "sig": self.outfit.sig, "want": "save"})
+        self.key = self.outfit.key
+
+    def test_the_tab_the_row_and_the_budget_in_the_header(self):
+        page = self.client.get("/my-outfits").data.decode()
+        self.assertIn(f'id="outfit-{self.key}"', page)
+        self.assertIn('<a href="/" class="on" aria-current="page">My wardrobe</a>', page)
+        self.assertNotIn('<a href="/outfits" class="on"', page)
+        # As on Outfits, a phone has no budget bar here (the picture is the screen): the header says the budget.
+        self.assertIn('<a class="top-budget" href="/budget"', page)
+        self.assertIn('<a class="top-budget" href="/budget"', self.client.get("/outfits").data.decode())
+        self.assertNotIn('class="top-budget"', self.client.get("/").data.decode())
+        # No dock and no filters: nothing here is on offer.
+        self.assertNotIn('id="dock"', page)
+        self.assertNotIn("Shuffle", page)
+        self.assertEqual(re.findall(r'<a class="chip-link[^"]*" href="([^"]+)"', page)[:2], ["/", "/my-outfits"])
+
+    def test_its_pictures_lead_back_to_it(self):
+        # Asked for without JavaScript (a small picture tapped, "More photos"): back to My outfits, not to Outfits.
+        here = "http://localhost/my-outfits"
+        more = self.client.post("/outfits/look", data={"key": self.key, "more": "1", "shown": "front"},
+                                headers={"Referer": here})
+        self.assertEqual((more.status_code, more.headers["Location"]), (302, f"/my-outfits#outfit-{self.key}"))
+        street = self.client.post("/outfits/look", data={"key": self.key, "shot": "street"}, headers={"Referer": here})
+        self.assertEqual(street.headers["Location"], f"/my-outfits?shot=street&shot_of={self.key}#outfit-{self.key}")
+        page = self.client.get(street.headers["Location"].split("#")[0]).data.decode()
+        self.assertIn('<div class="look-pic more">', page[page.index(f'id="look-{self.key}"'):])
+        # From Outfits it is still Outfits; from another site, never there.
+        on_offer = self.client.post("/outfits/look", data={"key": self.key, "shot": "street"},
+                                    headers={"Referer": "http://localhost/outfits?occasion=all"})
+        self.assertEqual(on_offer.headers["Location"],
+                         f"/outfits?occasion=all&shot=street&shot_of={self.key}#outfit-{self.key}")
+        away = self.client.post("/outfits/look", data={"key": self.key, "shot": "street"},
+                                headers={"Referer": "https://elsewhere.example/my-outfits"})
+        self.assertEqual(away.headers["Location"], f"/outfits?shot=street&shot_of={self.key}#outfit-{self.key}")
+
+    def test_full_size_leads_back_to_it(self):
+        real = self.pictures_on_disk()[0]
+        full = f"/looks/{real}/full"
+        page = self.client.get(full, query_string={"outfit": self.key},
+                               headers={"Referer": "http://localhost/my-outfits?removed=abc"}).data.decode()
+        self.assertIn(f'<a href="/my-outfits?removed=abc#outfit-{self.key}">', page)
+        self.assertIn("Back to my outfits", page)
+        self.assertIn('<a href="/" class="on" aria-current="page">My wardrobe</a>', page)
+        # With no page to go back to, an outfit of his is shown where his outfits are.
+        alone = self.client.get(full, query_string={"outfit": self.key}).data.decode()
+        self.assertIn(f'<a href="/my-outfits#outfit-{self.key}">', alone)
+        self.assertIn("Back to my outfits", alone)
+        # From Outfits (the outfit he just added is still in its row there): back to Outfits.
+        offer = self.client.get(full, query_string={"outfit": self.key},
+                                headers={"Referer": "http://localhost/outfits?occasion=office"}).data.decode()
+        self.assertIn(f'<a href="/outfits?occasion=office#outfit-{self.key}">', offer)
+        self.assertIn("Back to the outfits", offer)
+        self.assertIn('<a href="/outfits" class="on" aria-current="page">Outfits</a>', offer)
+        # An outfit that is not his, with no page to go back to: Outfits, as before.
+        other = some_outfits(2)[1]
+        self.assertNotEqual(other.key, self.key)
+        not_his = self.client.get(full, query_string={"outfit": other.key}).data.decode()
+        self.assertIn(f'<a href="/outfits#outfit-{other.key}">', not_his)
+
+    def test_a_change_made_there_comes_back_there(self):
+        # Take out, and Undo: both stay in My outfits (app.outfits_save, on=saved).
+        out = self.client.post("/outfits/save", data={"key": self.key, "want": "remove", "on": "saved"})
+        self.assertEqual(out.headers["Location"], f"/my-outfits?removed={self.key}")
+        page = self.client.get(out.headers["Location"]).data.decode()
+        self.assertIn("out of your wardrobe", page)
+        self.assertIn('<a href="/" class="on" aria-current="page">My wardrobe</a>', page)
+        back = self.client.post("/outfits/save", data={"key": self.key, "want": "restore", "on": "saved"})
+        self.assertEqual(back.headers["Location"], f"/my-outfits#outfit-{self.key}")
+
+
 class ThePiecesByStore(AppCase):
     def test_every_piece_once_and_the_sums_of_the_list(self):
         having.the_whole_plan()
@@ -89,7 +168,7 @@ class ThePiecesByStore(AppCase):
         self.assertEqual(sorted(v.slot["id"] for b in parts for v in b.views), sorted(v.slot["id"] for v in w.slots))
         page = self.client.get("/").data.decode()
         self.assertEqual(page.count('class="btn buy-go"'), sum(len(g.lines) for g in sl.groups), "one tap to each product")
-        self.assertIn('<a href="/list">Print or download the list</a>', page)
+        self.assertIn('<a href="/list">See the shopping list</a>', page)
 
     def test_an_owned_piece_moves_apart_and_is_not_to_buy(self):
         having.the_whole_plan()

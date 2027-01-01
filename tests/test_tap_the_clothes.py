@@ -173,7 +173,7 @@ class WhatThePageSays(WithEveryOutfit):
         outfit = outfits.generate(selection.build(), limit=1)[0][0]
         self.post("/outfits/look", key=outfit.key)
         self.post("/outfits/save", key=outfit.key)
-        saved = self.client.get("/outfits?occasion=saved").data.decode()
+        saved = self.client.get("/my-outfits").data.decode()
         first = self.first_outfit(saved)
         self.assertIn("look-pic", first)
         self.assertIn('<div class="spots">', first)

@@ -30,15 +30,6 @@
 </svg>
 {%- endmacro %}
 
-{# The "My outfits" chip over the outfits: the outfits he said yes to, with how many ("My outfits 2"; just "My
-   outfits" for none; words only, so that the row of chips fits a 390px phone). It was the Saved chip, and its
-   address still says so. `swap`: sent back with the button after a
-   tap on a page that posts it with HTMX, to take the place of the chip on the page (HTMX finds that one by where its
-   link leads), so the number is right at once. #}
-{% macro saved_chip(n, on=false, swap=false) -%}
-<a class="chip-link{% if on %} on{% endif %}" href="{{ url_for('outfits_page', occasion='saved') }}"{% if on %} aria-current="page"{% endif %}{% if swap %} hx-swap-oob="outerHTML:.chips a[href$='occasion=saved']"{% endif %}>My outfits{% if n %} {{ n }}{% endif %}</a>
-{%- endmacro %}
-
 {# A store's photo, in the size the box needs (photos.py). If there is no photo, or it does not load (app.js adds
    .noimg), the garment `kind` is drawn in its colour instead (mockimg.py): an empty box of one colour, white on
    white for a shirt, looked like something broken. The browser fetches the drawing only then. Without a kind the

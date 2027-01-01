@@ -492,7 +492,7 @@ main:has(> .above-looks > .toolbar) { padding-top: 0; }
 .toolbar .chips::-webkit-scrollbar { display: none; }
 .toolbar .chip-link { flex: none; white-space: nowrap; }
 /* On a phone under 380px wide (360px: many Android phones) the words stand 12px apart instead of 16, so that all
-   four, a two-figure number on "My outfits 12" too, show beside Shuffle. Narrower still (320px) the row scrolls. */
+   four (All, Everyday, Street, Office) show beside Shuffle. Narrower still (320px) the row scrolls. */
 @media (max-width: 379.98px) { .toolbar .chips { column-gap: var(--s-3); } }
 /* Shuffle: a 44px icon on a phone, its name hidden but still read out (as .sr); with its name on a computer. */
 .btn.shuffle { position: relative; flex: none; width: 44px; min-height: 44px; padding: 0; border-color: transparent; }   /* a plain sign on a phone, no box */
@@ -1214,7 +1214,6 @@ h2.piece-top { font-size: var(--t-l); line-height: var(--lh-l); font-weight: var
 /* The list's lead line at its top; its download and print buttons at its foot, after the total, beside each other
    where they fit and wrapping onto a second line on a phone (never cut off at the screen's edge). */
 .list-lead { margin: 0 0 var(--s-3); }
-.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin: var(--s-5) 0 var(--s-3); }
 /* Buy this outfit: what the outfit costs is the page's headline number, with what it is for under it. */
 .buy-head { display: grid; gap: 2px; margin: 0 0 var(--s-4); }
 .buy-head b { font-size: var(--t-l); line-height: var(--lh-l); font-weight: var(--w-strong); font-variant-numeric: tabular-nums; }
@@ -1228,7 +1227,7 @@ h2.piece-top { font-size: var(--t-l); line-height: var(--lh-l); font-weight: var
    true of the whole store, said once (.once); then its rows. */
 .card.store-list, .card + .card.store-list { margin: var(--s-6) 0 0; padding: 0; background: none; border: 0; }
 /* On a computer the list keeps to a column a line of words can be read in, like the Wardrobe's controls. */
-.store-list, .costs, .grand, .your-sizes, .list-tools, .buy-head, .not-yet { max-width: 860px; }
+.store-list, .costs, .grand, .your-sizes, .buy-head, .not-yet { max-width: 860px; }
 .store-head { display: flex; align-items: baseline; gap: 10px; padding: 0 0 var(--s-2); border-bottom: 1px solid var(--ink); }
 .store-head h2 { margin: 0; font-size: var(--t-l); }
 .subtotal { margin-left: auto; font-weight: var(--w-strong); font-variant-numeric: tabular-nums; }

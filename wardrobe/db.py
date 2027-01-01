@@ -969,7 +969,7 @@ def yes_sigs() -> list[str]:
 
 
 def count_saved() -> int:
-    """How many outfits he said yes to: what the "My outfits" chip, the bar and the Wardrobe page all say."""
+    """How many outfits he said yes to: what My outfits' own row, the bar and the Wardrobe page all say."""
     with connect() as con:
         return con.execute("SELECT COUNT(*) FROM saved_outfits WHERE user_id = ?", (uid(),)).fetchone()[0]
 

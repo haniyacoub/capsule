@@ -6,9 +6,7 @@ its files and the budget bar count those and nothing else. Each outfit on offer 
 that reuse his pieces come first, and taking an outfit out removes only the pieces no other outfit of his wears.
 Someone who was a customer before this loses nothing: what he had becomes a truthful start (db.py, version 9).
 """
-import csv
 import html
-import io
 import json
 import re
 import sqlite3
@@ -31,6 +29,11 @@ def read(page: str) -> str:
 def plain(text: str) -> str:
     """Words with their no-break spaces as spaces, to look for in what `read` gives."""
     return text.replace("\xa0", " ")
+
+
+def list_rows() -> list:
+    """The rows of his shopping list: the pieces of his wardrobe that are to buy (export.build), as /list shows them."""
+    return [line for group in export.build(selection.build().mine).groups for line in group.lines]
 
 
 class YesCase(AppCase):
@@ -137,8 +140,7 @@ class BeforeAnyYes(YesCase):
             bar = re.search(r'<section id="summary".*?</section>', self.page(url), re.S).group(0)
             self.assertIn("Your wardrobe: nothing yet", read(bar), url)
             self.assertNotIn("€", read(bar), url)
-        rows = list(csv.DictReader(io.StringIO(self.client.get("/list.csv").data.decode("utf-8-sig"))))
-        self.assertEqual(rows, [], "the file to download lists nothing either")
+        self.assertEqual(list_rows(), [], "the list itself has no row either")
 
     def test_each_outfit_says_what_it_would_add_and_has_the_two_answers(self):
         page = self.page("/outfits")
@@ -266,9 +268,10 @@ class SayingYes(YesCase):
             f" to your wardrobe: {said.words[0].lower()}{said.words[1:]}. ")) + self.its_pieces(outfit) + " Undo$")
         self.assertEqual(len(re.findall(r'<span class="pic', re.search(r'<p class="answered-pieces">.*?</p>', page, re.S).group(0))),
                          len(outfit.pieces), "a small photo for every piece")
-        self.assertIn("My outfits 1</a>", page)
+        self.assertNotIn("My outfits", page, "Outfits has no word for the ones he added: they are in My wardrobe")
+        self.assertIn("My outfits 1</a>", self.page("/my-outfits"))
         self.assertNotIn(outfit.sig, self.offered(), "an outfit he answered is not offered again")
-        # The Wardrobe page, the shopping list and its files hold those pieces, and the bar their total.
+        # The Wardrobe page and the shopping list hold those pieces, and the bar their total.
         wardrobe = self.page("/")
         self.assertEqual(set(re.findall(r'id="card-([\w-]+)"', wardrobe)), set(outfit.slots))
         bar = read(re.search(r'<section id="summary".*?</section>', wardrobe, re.S).group(0))
@@ -276,12 +279,12 @@ class SayingYes(YesCase):
         self.assertIn("· 1 outfit", bar)
         shopping = self.page("/list")
         self.assertEqual(len(re.findall(r'<li class="buy">', shopping)), len(outfit.pieces))
-        rows = list(csv.DictReader(io.StringIO(self.client.get("/list.csv").data.decode("utf-8-sig"))))
+        rows = list_rows()
         # Each piece by its name as shown with its product: "Dark brown loafers" for derby shoes filled by a loafer.
-        self.assertEqual({row["slot"] for row in rows}, {p.view.shown_name for p in outfit.pieces})
+        self.assertEqual({row.slot for row in rows}, {p.view.shown_name for p in outfit.pieces})
         shoes = [p.view for p in outfit.pieces if "derby" in p.view.slot["name"]]
         if shoes and "Loafer" in shoes[0].chosen.data["name"]:
-            self.assertIn("Dark brown loafers", {row["slot"] for row in rows})
+            self.assertIn("Dark brown loafers", {row.slot for row in rows})
         self.assertIn(plain(eur(w.mine.total)), read(shopping))
 
     def test_a_pieces_page_says_what_its_pick_is_called_where_that_is_another_kind(self):
@@ -570,7 +573,7 @@ class NotForMe(YesCase):
         self.assertEqual(page.count('<div class="yes-box" data-answer>'), 12)
         outfit = outfits.find_by_sig(selection.build(), self.offered()[0])
         self.say_yes(outfit)
-        self.assertNotIn('id="dock"', self.page("/outfits", occasion="saved"))
+        self.assertNotIn('id="dock"', self.page("/my-outfits"))
 
     def test_offer_them_again_brings_back_every_outfit_he_said_no_to(self):
         w = selection.build()
@@ -610,7 +613,7 @@ class TakingAnOutfitOut(YesCase):
         saved_a = next(fav for fav in db.list_saved() if fav["sig"] == a.sig)
 
         answer = self.take_out(a, on="saved")
-        self.assertEqual(answer.headers["Location"], f"/outfits?occasion=saved&removed={a.key}")
+        self.assertEqual(answer.headers["Location"], f"/my-outfits?removed={a.key}")
         self.assertEqual(self.mine(), set(b.slots), "the pieces the other outfit wears stay")
         page = read(self.page(answer.headers["Location"]))
         self.assertIn(f"Took the {self.named(a)} out of your wardrobe. With it went {names}: no other outfit of "
@@ -655,7 +658,7 @@ class TakingAnOutfitOut(YesCase):
         db.set_setting("wardrobe_news", True)
         w = selection.build()
         self.assertEqual((w.n_outfits, w.get(outfit.slots[0]).outfits_in), (2, 2))
-        page = self.page("/outfits", occasion="saved")
+        page = self.page("/my-outfits")
         self.assertEqual(page.count('<article class="slide"'), 2)
         self.assertIn("My outfits 2</a>", page)
         self.assertIn("It starts with the 2 outfits you had saved", read(page))
@@ -704,7 +707,7 @@ class RemovingAPieceFromThePlan(YesCase):
         self.assertAlmostEqual(selection.build().mine.total, total - cost, places=2)
         self.assertNotIn(name, read(self.page("/list")))
         # My outfits: both are there as he added them, and each says what became of the piece.
-        mine = self.page("/outfits", occasion="saved")
+        mine = self.page("/my-outfits")
         self.assertEqual(mine.count('<article class="slide"'), 2)
         self.assertEqual(read(mine).count(f"“{name}” is no longer in your plan, so it is not in your wardrobe or your total, "
                                           "and this outfit can no longer be bought as one."), 2)
@@ -741,10 +744,10 @@ class RemovingAPieceFromThePlan(YesCase):
         names = [self.view(slot_id).slot["name"] for slot_id in (first, second)]
         db.update_slot(first, name="Black and white coat")      # (a name with "and" in it is still one piece)
         self.client.post(f"/slots/{second}/delete")
-        mine = read(self.page("/outfits", occasion="saved"))
+        mine = read(self.page("/my-outfits"))
         self.assertIn(f"“{names[1]}” is no longer in your plan, so it is not in your wardrobe", mine)
         self.client.post(f"/slots/{first}/delete")
-        mine = read(self.page("/outfits", occasion="saved"))
+        mine = read(self.page("/my-outfits"))
         self.assertIn(f"“{names[0]}” and “{names[1]}” are no longer in your plan, so they are not in your wardrobe or your "
                       "total, and this outfit can no longer be bought as one.", mine)
 
@@ -776,7 +779,7 @@ class RemovingAPieceFromThePlan(YesCase):
         self.client.post(f"/slots/{bottom['id']}/save", data={"name": bottom["name"], "category": top["category"],
                                                               "colour": bottom["colour"], "qty": "1", "keywords": ""})
         self.assertIsNone(outfits.find_by_sig(selection.build(), a.sig))
-        mine = self.page("/outfits", occasion="saved")
+        mine = self.page("/my-outfits")
         self.assertIn("These pieces no longer make an outfit as your plan is today, so it cannot be bought as one.", read(mine))
         self.assertNotIn("no longer in your plan", mine)
         self.assertNotIn("Buy this outfit", mine)
@@ -838,7 +841,7 @@ class WhatAnOutfitSaysIsWhatTheBarGains(YesCase):
             # The shopping list holds what the bar counts, and My outfits shows the outfit as it is: nothing "changed".
             self.assertAlmostEqual(export.build(now.mine).total, now.mine.total, places=2, msg=where)
             self.assertEqual(export.build(now.mine).pieces, now.mine.n_buy, where)
-            mine = self.page("/outfits", occasion="saved")
+            mine = self.page("/my-outfits")
             self.assertNotIn("· changed", mine, where)
             self.assertIn(f'title="What the pieces in this outfit cost together">{eur(outfit.cost)}</b>', mine, where)
             self.assertAlmostEqual(export.build(now, only=outfit.slots).total, outfit.cost, places=2, msg=where)
@@ -891,8 +894,8 @@ class ASpare(YesCase):
         self.assertNotIn('class="qty"', card, "one tee is his: the card does not say ×2")
         self.assertIn(f"Your outfits wear one. The plan has 2. Add a spare + {plain(eur(view.chosen.price))}", read(card))
         self.assertIn(f'<input type="hidden" name="want" value="in">\n      <button class="btn ghost small" id="spare-{tee}">', card)
-        rows = list(csv.DictReader(io.StringIO(self.client.get("/list.csv").data.decode("utf-8-sig"))))
-        self.assertEqual([row["quantity"] for row in rows if row["slot"] == view.slot["name"]], ["1"])
+        rows = list_rows()
+        self.assertEqual([row.qty for row in rows if row.slot == view.slot["name"]], [1])
         self.assertEqual(len(rows), len(outfit.pieces))
         # A piece the plan has once has no such line.
         other = next(slot_id for slot_id in outfit.slots if slot_id != tee)
@@ -922,13 +925,11 @@ class ASpare(YesCase):
         self.assertIn(f'{name} <span class="qty">×2</span>', card)
         self.assertIn(plain(f"2 × {eur(price)}"), read(card))
         self.assertIn("One of the 2 is a spare. Take the spare out", read(card))
-        # The shopping list and its files count two, and say that one is a spare.
+        # The shopping list counts two, and says that one is a spare.
         shopping = read(self.page("/list"))
         self.assertIn(plain(f"2 × {eur(price)} (one is a spare)"), shopping)
         self.assertIn(plain(eur(w.mine.total)), shopping)
-        self.assertIn("(one is a spare)", self.client.get("/list.md").data.decode())
-        rows = list(csv.DictReader(io.StringIO(self.client.get("/list.csv").data.decode("utf-8-sig"))))
-        self.assertEqual([row["quantity"] for row in rows if row["slot"] == name], ["2"])
+        self.assertEqual([row.qty for row in list_rows() if row.slot == name], [2])
         # "Buy this outfit" is still the outfit: one of each.
         self.assertAlmostEqual(export.build(w, only=outfit.slots).total, outfit.cost, places=2)
         # Undo in the message, or "Take the spare out" on the card: one tee again, and the page says so.
@@ -1252,7 +1253,7 @@ class TheBudget(YesCase):
             self.assertIn(plain(f"{said.words[0].lower()}{said.words[1:]}. Its pieces: "), read(back))
             bar = read(re.search(r'<section id="summary".*?</section>', back, re.S).group(0))
             self.assertIn(plain(f"Total {eur(now.mine.total)}"), bar)
-            self.assertNotIn("· changed", self.page("/outfits", occasion="saved"))
+            self.assertNotIn("· changed", self.page("/my-outfits"))
 
     def test_best_for_budget_says_so_when_the_whole_plan_cannot_fit_and_the_sums_stay_true(self):
         # A budget under what the plan costs even with every piece on its cheapest option, whatever it is rated: a
@@ -1463,7 +1464,7 @@ class WhoWasACustomerBefore(YesCase):
         self.assertIn(news, read(self.page("/outfits")))
         self.assertNotIn("Your wardrobe is now the outfits", self.page("/outfits"))
         self.assertNotIn("Your wardrobe is now the outfits", self.page("/"))
-        self.assertIn("My outfits 1</a>", self.page("/outfits"))
+        self.assertIn("My outfits 1</a>", self.page("/my-outfits"))
         # He was a customer already: no welcome for him, and his own budget counts as his.
         self.assertIsNone(db.get_setting("welcome"))
         db.init()                                            # starting again changes nothing

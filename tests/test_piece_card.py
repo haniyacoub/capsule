@@ -178,7 +178,7 @@ class SameCardEverywhere(AppCase):
 
     def test_a_product_with_no_fabric_is_said_once_for_its_store_and_in_full_on_its_card(self):
         # On Buy this outfit, the shopping list and the Wardrobe, that a product's fabric is not stated is said once,
-        # over its store's rows, never on every row. Its own page says "Fabric: not stated"; the file says it too.
+        # over its store's rows, never on every row. Its own page says "Fabric: not stated".
         sid = self.piece.slot["id"]
         catalog.update(lambda cat: [c.update(name="Mantel", slug="mantel", composition_text="")
                                     for c in cat["candidates"] if c["slot_id"] == sid])
@@ -200,7 +200,6 @@ class SameCardEverywhere(AppCase):
                 if place == "Wardrobe":
                     self.assertIn(store, said, "named, as the Wardrobe is not grouped by store")
         self.assertIn('<p class="fabric">Fabric: not stated</p>', self.client.get(f"/slot/{sid}").data.decode())
-        self.assertIn("Fabric not stated: check the product page.", self.client.get("/list.csv").data.decode())
 
     def test_an_estimated_fabric_says_so_on_the_card_and_once_on_the_list(self):
         sid = self.piece.slot["id"]

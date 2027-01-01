@@ -88,8 +88,6 @@ a page throws. The GitHub checks run it on every push (.github/workflows/checks.
 """
 from __future__ import annotations
 
-import csv
-import io
 import json
 import os
 import re
@@ -122,7 +120,7 @@ sys.path.insert(0, str(ROOT))
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
 from werkzeug.serving import make_server  # noqa: E402
 
-from wardrobe import capsule, catalog, colours, db, guests, imagegen, looks, mock, mockchat, person, settings  # noqa: E402
+from wardrobe import capsule, catalog, colours, db, export, guests, imagegen, looks, mock, mockchat, person, settings  # noqa: E402
 from wardrobe import selection, shared, stylechat, videogen, videos  # noqa: E402
 from wardrobe import profile as profile_mod  # noqa: E402
 from wardrobe.app import create_app  # noqa: E402
@@ -665,7 +663,7 @@ def run(base: str) -> None:
                 other.wait_for_load_state("networkidle")
                 other.goto(base + "/", wait_until="networkidle")      # log-in opens the outfits; the pieces are listed here
                 slot = other.locator("a[href^='/slot/']").first.get_attribute("href")
-                for path in ("/", "/slots", slot, "/outfits", "/outfits?occasion=saved", "/list", "/budget", "/profile", "/account"):
+                for path in ("/", "/slots", slot, "/outfits", "/my-outfits", "/list", "/budget", "/profile", "/account"):
                     measure(path)
                 context.close()
             assert not wide, "wider than the screen: " + "; ".join(wide)
@@ -3515,7 +3513,7 @@ def run(base: str) -> None:
             page.goto(base + "/outfits", wait_until="networkidle")
             page.locator(f"{first} .btn.yes").click()
             page.wait_for_url("**added=*")
-            page.goto(base + "/outfits?occasion=saved", wait_until="networkidle")
+            page.goto(base + "/my-outfits", wait_until="networkidle")
             page.locator(f"{first} .about-actions a").first.click()
             page.wait_for_load_state("networkidle")
             assert "/outfits/buy" in page.url, f"'Buy this outfit' under My outfits led to {page.url}"
@@ -3540,7 +3538,7 @@ def run(base: str) -> None:
             assert page.url == buy_page, "keeping the sizes leaves the Buy page"
             assert "Your sizes: Tops M" in page.locator(".your-sizes").inner_text(), "the sizes are no longer said"
             assert "example size" not in page.locator("main").inner_text(), "the line about example sizes stays after 'These are my sizes'"
-            page.goto(base + "/outfits?occasion=saved", wait_until="networkidle")
+            page.goto(base + "/my-outfits", wait_until="networkidle")
             assert page.locator("#reel .slide").count() == 1, "the outfit he added is not under My outfits"
             assert page.locator(".reel-nav").count() == 0, "a single saved outfit has arrows that lead nowhere"
 
@@ -3656,20 +3654,19 @@ def run(base: str) -> None:
                 real.close()
 
         def list_prints_without_photos():
-            # On paper the shopping list is words and links: the photos would only use ink.
+            # On paper the shopping list is words and links: the photos would only use ink. (Printed from the
+            # browser's own menu: the page's buttons to print it and to download it as a file are gone, and so are
+            # the files' addresses. Nobody needs a second copy of what is in his wardrobe.)
             page.goto(base + "/list", wait_until="networkidle")
             lines = page.locator(".buy")
             assert lines.count() >= 2 and page.locator(".buy .pic").count() == lines.count(), "a line has no photo"
             assert page.locator(".buy .pic").first.is_visible(), "the list shows no photos on the screen"
-            # On a phone every download and print button shows whole: none is squeezed beside the lead line or
-            # cut off at the screen's edge (the Outfits toolbar's sideways-scrolling row once did that here).
-            for width in (320, 390):
-                page.set_viewport_size({"width": width, "height": 860})
-                for button in page.locator(".list-tools .btn").all():
-                    box = button.bounding_box()
-                    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width, \
-                        f"{button.inner_text()!r} is cut off on a {width}px phone: {box}"
-            page.set_viewport_size({"width": 1280, "height": 860})
+            gone = page.locator(".list-tools, [data-print], a[href^='/list.']").count()
+            words = page.locator("main").inner_text()
+            assert not gone and "Download" not in words and "Print" not in words, \
+                f"the list still offers to print or download it ({gone} buttons; {[w for w in ('Download', 'Print') if w in words]})"
+            for address in ("/list.csv", "/list.md"):
+                assert page.request.get(base + address).status == 404, f"{address} still answers"
             page.emulate_media(media="print")
             try:
                 assert not any(pic.is_visible() for pic in page.locator(".buy .pic").all()), "photos are printed"
@@ -4708,11 +4705,12 @@ def run(base: str) -> None:
         def yes_and_no_build_the_wardrobe():
             # The wardrobe is the outfits he said yes to. A customer of his own answers the welcome (sizes, colours and a
             # budget, what he dresses for) and is offered outfits. "Add to my wardrobe" on the first: the page says what
-            # was added, with Undo; the bar counts that outfit's pieces against his budget; the chip says "My outfits 1";
+            # was added, with Undo; the bar counts that outfit's pieces against his budget; Outfits has no word for it;
             # the Wardrobe and the shopping list hold those pieces and no others, each card saying "In 1 of your
             # outfits". The outfits offered next say what is new and what he has ("1 new piece 59 €, 4 already in your
             # wardrobe"), the ones that reuse most come first and the page says why, and one that would take him over
             # his budget says by how much before he says yes. "Not for me": the outfit is not offered again, with Undo.
+            # "See them large" on My wardrobe shows his outfits under that tab (My outfits), not under Outfits.
             # Taking an outfit out under "My outfits" removes only the pieces no other outfit of his wears, names them,
             # and Undo puts it back. A yes adds one of each piece, for the outfit's own price; the plan's second white
             # tee is a spare he adds on its card. After a yes or a no he goes on from where he was: the next outfit in
@@ -4762,7 +4760,14 @@ def run(base: str) -> None:
                             [n.querySelector('.lbl').textContent.trim(), (n.querySelector('b') || n).textContent.trim()]))""")
 
                     def chip() -> str:
-                        return " ".join(view.locator(".chips a[href$='occasion=saved']").inner_text().split())
+                        """How many outfits he added, as My outfits' own row says it ("My outfits 2"): on that page."""
+                        return " ".join(view.locator(".toolbar .chip-link.on[href$='/my-outfits']").inner_text().split())
+
+                    def only_on_offer() -> bool:
+                        """Outfits is for outfits on offer: its row has no word for the ones he added (they are part
+                        of My wardrobe). It had the chip "My outfits 2"."""
+                        return not view.locator(".toolbar a[href*='my-outfits'], .toolbar a[href*='occasion=saved']").count() \
+                            and "My outfits" not in view.locator(".toolbar").inner_text()
 
                     # On a phone the answers of the outfit on screen stand in the bar over the tab bar (app.js 17a);
                     # everywhere else, and without JavaScript, they are under their outfit.
@@ -4841,7 +4846,7 @@ def run(base: str) -> None:
                     tap("button:has-text('Show me outfits')")
                     view.wait_for_url(base + "/outfits")
                     assert top_bar(view)["words"].startswith("Your wardrobe: nothing yet"), f"{where}: after the welcome the bar reads {top_bar(view)['words']!r}"
-                    assert chip() == "My outfits", f"{where}: before any yes the chip says {chip()!r}"
+                    assert only_on_offer(), f"{where}: the row of Outfits has a word for the outfits he added: {view.locator('.toolbar').inner_text()!r}"
                     view.goto(base + "/profile", wait_until="networkidle")
                     assert not view.locator("main .not-given").count(), \
                         f"{where}: he answered the welcome, and Profile says he has not: {view.locator('main .not-given').all_inner_texts()}"
@@ -4878,7 +4883,7 @@ def run(base: str) -> None:
                     thumbs = view.locator("main > .said .answered-pieces .pic")
                     assert thumbs.count() == len(one["pieces"]) and all(t.is_visible() for t in thumbs.all()), \
                         f"{where}: after a yes the message shows {thumbs.count()} small photos for {len(one['pieces'])} pieces"
-                    assert chip() == "My outfits 1", f"{where}: after a yes the chip says {chip()!r}"
+                    assert only_on_offer(), f"{where}: after a yes the row of Outfits reads {view.locator('.toolbar').inner_text()!r}"
                     figures = bar()
                     assert money(figures["Total"]) == money(one["adds"][0]), f"{where}: the outfit added {one['adds'][0]!r}, the bar's total is {figures['Total']}"
                     assert money(figures["Budget"]) == 700 and "Left" in figures, f"{where}: the bar's figures after a yes: {figures}"
@@ -4981,9 +4986,33 @@ def run(base: str) -> None:
                         reach = [seen["yes"][1], seen["no"][1]]
                         assert seen["in_bar"] and max(reach) <= seen["floor"], \
                             f"{where}: after a yes the next outfit's answers are not in reach above the tab bar: {seen}"
-                    assert chip() == "My outfits 2", f"{where}: after two yeses the chip says {chip()!r}"
                     cards = in_wardrobe()
                     assert sorted(cards) == sorted(mine | set(two["pieces"])), f"{where}: after two yeses the Wardrobe shows {cards}"
+                    # "See them large" on My wardrobe: his outfits one at a time, as large as on Outfits, and still in
+                    # My wardrobe. Its tab stays lit, the row says where he is and leads back, and the budget bar gives
+                    # its room to the picture on a phone as it does on Outfits. (It led to the Outfits tab, under a
+                    # filter there: an address from before now leads here.)
+                    large = view.locator("#mine-h a")
+                    assert large.text_content().strip() == "See them large" and large.get_attribute("href") == "/my-outfits", \
+                        f"{where}: over his outfits on My wardrobe: {large.text_content()!r} to {large.get_attribute('href')!r}"
+                    tap("#mine-h a")
+                    assert view.url == base + "/my-outfits", f"{where}: 'See them large' led to {view.url}"
+                    lit = [" ".join(text.split()) for text in view.locator("nav.tabs a.on").all_inner_texts()]
+                    assert lit == ["My wardrobe"], f"{where}: on My outfits the tab that is lit is {lit}"
+                    assert chip() == "My outfits 2", f"{where}: after two yeses its row says {chip()!r}"
+                    assert view.locator("#reel .slide").count() == 2, f"{where}: two yeses, {view.locator('#reel .slide').count()} outfits there"
+                    words = [" ".join(text.split()) for text in view.locator(".toolbar .chip-link").all_inner_texts()]
+                    assert words == ["My wardrobe", "My outfits 2"] and not view.locator(".toolbar .shuffle").count(), \
+                        f"{where}: the row of My outfits reads {words}"
+                    shown = view.evaluate("""() => { const seen = el => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+                        return {bar: seen(document.getElementById('summary')), header: seen(document.querySelector('.top-budget')),
+                                wide: document.documentElement.scrollWidth, back: document.querySelector('.toolbar .chip-link.to-wardrobe').getBoundingClientRect().height}; }""")
+                    assert shown["bar"] != phone and shown["header"] == phone and shown["wide"] <= screen["width"] and shown["back"] >= 44, \
+                        f"{where}: on My outfits the budget bar, the budget in the header, the page's width or the way back is wrong: {shown}"
+                    view.goto(base + "/outfits?occasion=saved", wait_until="networkidle")
+                    assert view.url == base + "/my-outfits", f"{where}: its address from before leads to {view.url}"
+                    tap(".toolbar .chip-link.to-wardrobe")
+                    assert view.url == base + "/", f"{where}: the row's way back led to {view.url}"
                     shared = sorted(mine & set(two["pieces"]))
                     for piece in shared:
                         note = " ".join(view.locator(f"#card-{piece} .in-outfits").inner_text().split())
@@ -5072,18 +5101,18 @@ def run(base: str) -> None:
                             went_up = money(bar()["Total"]) - total
                             assert abs(went_up - money(adding["plus"])) < 0.005 and " ".join(adding["adds"][0].split())[1:] in said(), \
                                 f"{where}: at 'Best for budget' the outfit said {adding['adds'][0]!r} and the bar went up by {went_up:.2f} €"
-                            view.goto(base + "/outfits?occasion=saved", wait_until="networkidle")
+                            view.goto(base + "/my-outfits", wait_until="networkidle")
                             marked = [text for text in view.locator(f"{first} .piece-price small").all_inner_texts() if "changed" in text]
                             assert not marked, f"{where}: at 'Best for budget' the outfit he just added has pieces marked {marked}"
                         # … and those two outfits are taken out again, so that what follows starts as it would have.
                         for _ in range(2):
-                            view.goto(base + "/outfits?occasion=saved", wait_until="networkidle")
+                            view.goto(base + "/my-outfits", wait_until="networkidle")
                             tap(f"{first} .btn.yes")
                         view.goto(base + "/", wait_until="networkidle")
                         level("cheapest")
 
                     # Take the first outfit out under "My outfits": only what the other does not wear goes, and Undo.
-                    view.goto(base + "/outfits?occasion=saved", wait_until="networkidle")
+                    view.goto(base + "/my-outfits", wait_until="networkidle")
                     assert view.locator("#reel .slide").count() == 2, f"{where}: two yeses, {view.locator('#reel .slide').count()} outfits under My outfits"
                     newest = view.locator(f"{first} .btn.yes")
                     assert newest.inner_text().strip() == "Take out of my wardrobe", f"{where}: under My outfits the button says {newest.inner_text()!r}"
@@ -5388,17 +5417,17 @@ def run(base: str) -> None:
                         if yes_button.inner_text().startswith(("Add", "Save to")):     # ("Save to My outfits": all his, review N6)
                             with view.expect_navigation(wait_until="networkidle"):
                                 yes_button.click()
-                        view.goto(base + "/outfits?occasion=saved", wait_until="networkidle")
+                        view.goto(base + "/my-outfits", wait_until="networkidle")
                         kept = ".pieces li .soldout"
                         said_and_offered(view, kept, f"{where}, Saved")
                         pressed(view, f"{kept} form button", phone)
-                        assert "/outfits?" in view.url and "occasion=saved" in view.url and "changed=" + slot in view.url, \
+                        assert "/my-outfits?" in view.url and "changed=" + slot in view.url, \
                             f"{where}: the swap under Saved led to {view.url}"
                         assert said_over_the_outfits(view).endswith("It stays when you change the price level. Undo"), \
                             f"{where}, Saved: after the swap the line reads {said_over_the_outfits(view)!r}"
                         assert view.locator(".soldout").count() == 0, f"{where}, Saved: still said to be sold out after the swap"
                         pressed(view, "main > .said button", phone)
-                        assert "occasion=saved" in view.url, f"{where}: Undo under Saved led to {view.url}"
+                        assert "/my-outfits" in view.url, f"{where}: Undo under Saved led to {view.url}"
                         assert view.locator(kept).count() == 1, f"{where}, Saved: after Undo the piece is not said to be sold out again"
                     finally:
                         context.close()
@@ -5806,7 +5835,7 @@ def run(base: str) -> None:
                 context.close()
                 where = f"at {width} x {height}"
                 if width > 320:     # (at 320px the chips scroll sideways in their row: checked below)
-                    assert seen["last_chip"].startswith("My outfits") and seen["chips"][0] <= seen["chips"][1], \
+                    assert seen["last_chip"] in ("Everyday", "Street", "Office") and seen["chips"][0] <= seen["chips"][1], \
                         f"{where} the chip {seen['last_chip']!r} is cut off beside Shuffle: the chips need {seen['chips'][0]}px and have {seen['chips'][1]}px"
                 least = min(width - 32, (height - 220) * 2 / 3) - 1
                 assert seen["picture"][0] >= least and abs(seen["picture"][1] - seen["picture"][0] * 3 / 2) < 1, \
@@ -6516,12 +6545,16 @@ def run(base: str) -> None:
                 view.wait_for_url(base + "/outfits")
 
             def bought(view) -> dict[str, tuple[tuple[str, str], int, float]]:
-                """What his pieces are picked as now, read from the shopping list's CSV file: for each piece its
+                """What his pieces are picked as now, read as the Shopping list reads it (export.build of his
+                wardrobe; the list could be downloaded as a file once, and this read that): for each piece its
                 product (its link and its name: the demo's products of one store share a link, their store's home
-                page), how many of it, and what they cost together."""
-                text = view.request.get(base + "/list.csv").text().lstrip("﻿")
-                return {row["slot"]: ((row["link"], row["product"]), int(row["quantity"]), float(row["total_eur"]))
-                        for row in csv.DictReader(io.StringIO(text))}
+                page), how many of it, and what they cost together. Read beside the browser, so the page he is on,
+                and a message waiting for his next page, stay as they are."""
+                with db.connect() as con:
+                    me = con.execute("SELECT id FROM users WHERE email = ?", (who,)).fetchone()[0]
+                with db.as_user(me):
+                    lines = [line for group in export.build(selection.build().mine).groups for line in group.lines]
+                return {line.slot: ((line.url, line.product), line.qty, round(line.total, 2)) for line in lines}
 
             def change(before: dict, after: dict, what: str, none: str) -> str:
                 """The sentence that says what a change of the brief did, worked out here from the two shopping lists:

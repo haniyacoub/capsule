@@ -17,8 +17,6 @@ one that is). The promises:
 
 The stock is the one the product list already has (each product's sizes in stock); nothing new is collected.
 """
-import csv
-import io
 import re
 import unittest
 
@@ -279,10 +277,6 @@ class SaidWithTheSwap(SoldOutCase):
                 self.assertTrue(link and link.group(1).startswith(f"/slot/{sid}"), block)
                 listed = self.page(link.group(1).replace("&amp;", "&"))
                 self.assertEqual(listed.count("Sizes not checked at COS"), 2, "the options it points to are on that page")
-        text = export.to_markdown(export.build(selection.build()))
-        self.assertIn("  - Nothing else is known to be in stock in your size. 2 more at COS: sizes not checked. "
-                      "See them on the piece's page.", text)
-        self.assertNotIn("Nothing else for this piece", text)
         # The piece's own page says it too, and there the options are right below.
         own = next(b for b in self.blocks(self.page(f"/slot/{sid}")))
         self.assertIn("Nothing else is known to be in stock in your size. 2 more at COS: sizes not checked. "
@@ -419,7 +413,6 @@ class SaidWithTheSwap(SoldOutCase):
                 called = english.name(view.swap.data["name"]) or view.swap.data["name"]
                 self.assertEqual(seen, f"Swap for {called}, {words}")
                 self.assertIn(f"{eur(view.swap.price)}{' each' if 'for 2' in words else ''} at ", as_read(block))
-        self.assertIn(f"{export._eur(view.swap.price)} each ({export._eur(6)} more for 2)", export.to_markdown(export.build(w)))
         # And that is what the total does: the swap brings the piece back into it, at twice the new price.
         before = w.total
         self.client.post(f"/slot/{sid}/pick", data={"candidate": view.swap.id, "back": "wardrobe"})
@@ -448,9 +441,6 @@ class SaidWithTheSwap(SoldOutCase):
         self.assertNotIn("sold out in your size", as_read(page).lower())
         head = as_read(re.search(r'<p class="buy-head">(.*?)</p>', self.page(f"/outfits/buy?at={outfit.sig}"), re.S).group(1))
         self.assertIn("1 not made in your size, not counted", head)
-        text = export.to_markdown(export.build(w))
-        self.assertIn("(1 more is not made in your size and not counted)", text)
-        self.assertIn("## Not made in your size (not counted above)", text)
         # With one of each, both are named.
         other = next(s for s in w.slots if s.slot["id"] != sid and s.state == "auto" and s.chosen
                      and s.chosen.size.label and s.qty == 1)
@@ -466,15 +456,15 @@ class SaidWithTheSwap(SoldOutCase):
         outfit, view = self.sell_out()
         sid = view.slot["id"]
         self.client.post("/outfits/save", data={"key": outfit.key, "want": "save"}, headers=HX)
-        page = self.page("/outfits?occasion=saved")
+        page = self.page("/my-outfits")
         block = next(b for b in self.blocks(page) if f"/slot/{sid}/pick" in b)
         form = self.swap_form(block)
         self.assertEqual(form["back"], "saved")
         where = self.press(form)
-        self.assertTrue(where.startswith("/outfits?occasion=saved"), where)
+        self.assertTrue(where.startswith("/my-outfits"), where)
         page = self.page(where)
         self.assertIn(f"{view.slot['name']} changed in all your outfits", status_line(page))
-        self.assertEqual(self.undo(page), "/outfits?occasion=saved")
+        self.assertEqual(self.undo(page), "/my-outfits")
 
     def test_a_piece_you_own_or_one_in_stock_says_nothing(self):
         outfit, view = self.sell_out()
@@ -508,23 +498,6 @@ class NeverCountedAsBuyable(SoldOutCase):
         card = self.page("/")
         card = card[card.index(f'id="card-{view.slot["id"]}"'):]
         self.assertIn('<span class="sr"> (not counted in the total)</span>', card[:card.index("</article>")])
-
-    def test_the_files_say_it_too_and_the_spreadsheet_has_only_what_can_be_bought(self):
-        outfit, view = self.sell_out()
-        sl = export.build(selection.build())
-        text = export.to_markdown(sl)
-        self.assertIn(f"for {sl.pieces} pieces (1 more is sold out in your size and not counted)", text)
-        self.assertIn("## Sold out in your size (not counted above)", text)
-        self.assertIn(f"- **{view.slot['name']}** — {view.chosen.data['name']} — Sold out in M at ", text)
-        self.assertIn(f"  - In stock in your size: {view.swap.data['name']}, ", text)
-        rows = list(csv.DictReader(io.StringIO(export.to_csv(sl))))
-        self.assertNotIn(view.slot["name"], [row["slot"] for row in rows])
-        self.assertAlmostEqual(sum(float(row["total_eur"]) for row in rows), sl.total, places=2)
-        self.assertEqual(self.client.get("/list.md").status_code, 200)
-        # With nothing else in his size, the file says that instead of naming a product.
-        self.setUp()
-        outfit, view = self.sell_out(leave=0)
-        self.assertIn("  - Nothing else for this piece is in stock in your size.", export.to_markdown(export.build(selection.build())))
 
     def test_buy_this_outfit_counts_only_what_can_be_bought_and_says_so(self):
         outfit, view = self.sell_out()
@@ -574,10 +547,6 @@ class OnTheExampleSizes(SoldOutCase):
         self.assertEqual(as_read(head.group(1)), "Sold out in the example size 1 piece not counted")
         self.assertIn("1 sold out in the example size, not counted", as_read(pages[f"/outfits/buy?at={outfit.sig}"]))
         self.assertIn(f"Not counted: {view.slot['name']}, sold out in M (example size)", as_read(pages[f"/outfits?at={outfit.sig}"]))
-        text = export.to_markdown(export.build(selection.build()))
-        self.assertIn("## Sold out in the example size (not counted above)", text)
-        self.assertIn("Sold out in M (example size) at ", text)
-        self.assertIn("  - In stock in the example size: ", text)
 
     def test_nothing_else_is_said_of_the_example_size_too(self):
         outfit, view = self.sell_out(leave=0)

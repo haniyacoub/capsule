@@ -144,7 +144,7 @@ class PublicSite(ProductionCase):
         # With visitors kept out (guests = false in config/site.toml), every page of the app needs a login.
         visitor = self.app.test_client()
         with mock.patch.object(guests, "door_open", return_value=False):
-            for url in ("/outfits", "/list", "/slots", "/profile", "/account", "/slot/white-tee", "/list.csv"):
+            for url in ("/outfits", "/my-outfits", "/list", "/slots", "/profile", "/account", "/slot/white-tee"):
                 response = visitor.get(url)
                 self.assertEqual(response.status_code, 302, url)
                 self.assertIn("/login?next=", response.headers["Location"])
@@ -155,7 +155,7 @@ class PublicSite(ProductionCase):
         # every other page still needs a login, and a button leads to creating an account, saying why.
         self.assertTrue(guests.door_open())
         self.assertEqual(visitor.get("/outfits").status_code, 200)
-        for url in ("/list", "/slots", "/profile", "/account", "/slot/white-tee", "/list.csv"):
+        for url in ("/list", "/my-outfits", "/slots", "/profile", "/account", "/slot/white-tee"):
             response = visitor.get(url)
             self.assertEqual(response.status_code, 302, url)
             self.assertIn("/login?next=", response.headers["Location"])
@@ -818,8 +818,9 @@ class Isolation(ProductionCase):
 
         key = re.search(r'id="outfit-(\w+)"', ada.get("/outfits").data.decode()).group(1)
         self.assertEqual(self.post(ada, "/outfits/save", headers=HX, key=key).status_code, 200)
-        self.assertIn(b"My outfits 1", ada.get("/outfits").data)
-        self.assertNotIn(b"My outfits 1", bob.get("/outfits").data)
+        self.assertIn(b"My outfits 1", ada.get("/my-outfits").data)
+        self.assertNotIn(b"My outfits 1", bob.get("/my-outfits").data)
+        self.assertIn(b"No outfits in your wardrobe yet", bob.get("/my-outfits").data)
 
     def test_the_database_refuses_to_guess_whose_data_is_meant(self):
         with self.assertRaises(RuntimeError):
@@ -1014,7 +1015,7 @@ class TheName(ProductionCase):
         db.add_owner("ada@example.com")                 # so that the owner's page is among them
         outfits = ada.get("/outfits").get_data(as_text=True)
         buy = html.unescape(re.search(r'href="(/outfits/buy\?at=[^"]+)"', outfits).group(1))
-        for url in ("/outfits", "/outfits?occasion=saved", buy, "/", "/slots", "/slot/white-tee", "/list", "/profile",
+        for url in ("/outfits", "/my-outfits", buy, "/", "/slots", "/slot/white-tee", "/list", "/profile",
                     "/account", "/stores", "/legal/privacy"):
             self.named(ada, url)
         self.named(ada, "/no-such-page", 404)

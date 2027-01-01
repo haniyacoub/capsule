@@ -188,7 +188,7 @@ class OnYourOwnMachine(unittest.TestCase):
         slots = db.list_slots()
         stores = {c["store"] for c in demo.build(slots)["candidates"]}
         self.assertEqual(stores, {"cos", "weekday", "otto"})
-        for path in ["/", "/outfits", "/list", "/list.md", "/list.csv", *(f"/slot/{s['id']}" for s in slots)]:
+        for path in ["/", "/outfits", "/list", *(f"/slot/{s['id']}" for s in slots)]:
             self.assertNotIn("zara", client.get(path).get_data(as_text=True).lower(), path)
 
     def test_zara_rows_in_a_catalogue_file_are_skipped_not_deleted(self):
@@ -285,8 +285,8 @@ class AccountsThatHadZara(ProductionCase):
         self.assertEqual(self.listed.read_bytes(), self.on_disk, "the published list itself is not edited")
 
         # Said once: from now on no page names Zara or links to it.
-        pages = {"/": None, "/outfits": None, "/outfits?occasion=saved": None, "/list": None, "/list.md": None,
-                 "/list.csv": None, "/slots": None, "/profile": None, "/account": None}
+        pages = {"/": None, "/outfits": None, "/my-outfits": None, "/list": None,
+                 "/slots": None, "/profile": None, "/account": None}
         pages.update({f"/slot/{slot}": None for slot in ("grey-merino-jumper", "white-tee", "indigo-jeans",
                                                          "charcoal-wool-coat")})
         outfits_page = self.ada.get("/outfits").get_data(as_text=True)
@@ -299,7 +299,7 @@ class AccountsThatHadZara(ProductionCase):
             self.assertNotIn("zara", body.lower(), path)
 
     def test_a_saved_outfit_keeps_the_piece_but_not_zara(self):
-        page = html.unescape(self.ada.get("/outfits?occasion=saved").get_data(as_text=True))
+        page = html.unescape(self.ada.get("/my-outfits").get_data(as_text=True))
         self.assertNotIn("zara", page.lower())
         self.assertIn("No longer offered", page)
         self.assertIn("Grey merino jumper", page)
@@ -377,7 +377,7 @@ class AccountsThatHadZara(ProductionCase):
 
         # Hidden from picking, outfits and the shopping list: never among the piece's options.
         self.assertEqual(self.picks()["grey-merino-jumper"], ("auto", "weekday-1000000201", ["cos", "weekday"]))
-        for path in ("/", "/outfits", "/list", "/list.md", "/list.csv", "/slots", "/slot/white-tee"):
+        for path in ("/", "/outfits", "/list", "/slots", "/slot/white-tee"):
             body = self.ada.get(path).get_data(as_text=True)
             self.assertNotIn("Zopfmuster", body, path)
             self.assertNotIn("no longer offers", body, path)

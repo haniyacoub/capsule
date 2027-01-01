@@ -333,22 +333,24 @@ class PiecePopUp(AppCase):
         self.assertIn(f'action="/slot/{sid}/pick?view=slot&amp;sort=score&amp;from=outfit', self.client.get(
             html.unescape(sorting.group(1))).data.decode(), "sorted, its buttons keep the way back")
 
-    def test_a_piece_page_opened_from_the_saved_outfits_leads_back_to_them(self):
-        # The Outfits page takes "saved" (the Saved outfits) as it takes an occasion. A piece's page opened with it
-        # leads back to the Saved outfits, with "Saved" lit, and every button and link on it keeps it.
+    def test_saved_is_no_occasion_of_a_piece_page(self):
+        # My outfits, the ones he added, was a filter of Outfits ("saved"), and a piece's page opened with it led back
+        # there. It is part of My wardrobe now and no piece's page is opened from it (its pieces lead to the stores):
+        # an address from before that still says "saved" is read like any word that is no occasion. The way back is
+        # to the outfit on Outfits, and no button or link carries the word on.
         outfit, coat = self.outfit_with("outer")
         sid = coat.view.slot["id"]
         page = self.client.get(f"/slot/{sid}", query_string={"from": "outfit", "at": outfit.sig, "occasion": "saved"})
         page = page.data.decode()
         back = re.search(r'<p class="crumb"><a href="([^"]+)">.*?</svg> Back to the outfit</a></p>', page, re.S)
         assert back is not None, "no way back to the outfit"
-        self.assertEqual(html.unescape(back.group(1)), f"/outfits?at={outfit.sig}&occasion=saved")
+        self.assertEqual(html.unescape(back.group(1)), f"/outfits?at={outfit.sig}")
         self.assertIn('<a href="/outfits" class="on" aria-current="page">Outfits</a>', page)
         kept = re.findall(r'(?:action|href)="(/slot/[^"]*from=outfit[^"]*)"', page)
         self.assertGreaterEqual(len(kept), 4, "the page's buttons and links")
-        self.assertEqual([a for a in kept if "occasion=saved" not in a], [], "a button or link drops 'saved'")
+        self.assertEqual([a for a in kept if "occasion=" in a], [], "a button or link carries 'saved' on")
         lands = self.client.get(html.unescape(back.group(1))).data.decode()
-        self.assertRegex(lands, r'<a class="chip-link on" href="/outfits\?occasion=saved" aria-current="page">')
+        self.assertIn(f'id="outfit-{outfit.key}"', lands)
 
     def test_the_piece_page_on_its_own_still_belongs_to_the_wardrobe(self):
         _, coat = self.outfit_with("outer")

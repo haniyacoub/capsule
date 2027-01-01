@@ -3,7 +3,7 @@
 {# The demo notice is not at the top of this page: it stands with the row of words over the outfits (.above-looks). #}
 {% block notices %}{% endblock %}
 {% block main %}
-{% from "_macros.html" import icon, pic, saved_chip %}
+{% from "_macros.html" import icon, pic %}
 <h1 class="sr">Outfits</h1>
 {% if said %}
 {# What a change just made from an outfit did, in words, with the way back (app.py, change_said), where the other
@@ -126,12 +126,20 @@
 <div class="above-looks">
 {% if w is defined and w.source == 'mock' %}{% include "_demo.html" %}{% endif %}
 <div class="toolbar">
+  {% if occasion == 'saved' %}
+  {# My outfits is part of My wardrobe (app.py, my_outfits): the way back there, then what this is, with how many
+     ("My outfits 2"). Outfits itself shows only outfits on offer, so its row has no word for these. #}
+  <div class="chips" role="group" aria-label="Where you are">
+    <a class="chip-link to-wardrobe" href="{{ url_for('wardrobe') }}">{{ icon('back') }}My wardrobe</a>
+    <a class="chip-link on" href="{{ url_for('my_outfits') }}" aria-current="page">My outfits{% if n_saved %} {{ n_saved }}{% endif %}</a>
+  </div>
+  {% else %}
   <div class="chips" role="group" aria-label="Which outfits">
     {% for key, label in occasions(occasion).items() %}
     <a class="chip-link{% if occasion == key %} on{% endif %}" href="{{ url_for('outfits_page', occasion=key) }}"{% if occasion == key %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
-    {{ saved_chip(n_saved, on=occasion == 'saved') }}
   </div>
+  {% endif %}
   {% if occasion != 'saved' %}
   <a class="btn ghost shuffle" href="{{ url_for('outfits_page', occasion=occasion, n=n, seed=next_seed) }}">{{ icon('shuffle') }}<span>Shuffle</span></a>
   {% endif %}
@@ -370,7 +378,7 @@
 {% elif n_declined or n_saved %}
 <p class="empty">
   No more outfits to offer{% if occasion != 'all' %} for “{{ OCCASIONS[occasion]|lower }}”{% endif %}.
-  {% if n_saved %}The ones you added are under <a href="{{ url_for('outfits_page', occasion='saved') }}">My outfits</a>.{% endif %}
+  {% if n_saved %}The ones you added are in <a href="{{ url_for('wardrobe') }}">My wardrobe</a>.{% endif %}
   {% if occasion != 'all' %}Or try <a href="{{ url_for('outfits_page', occasion='all') }}">all occasions</a>.{% endif %}
 </p>
 {% else %}

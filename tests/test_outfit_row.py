@@ -146,7 +146,7 @@ class APieceWithoutJavaScript(WithPictures, AppCase):
         # own), as before.
         key = outfits.generate(selection.build(), limit=4)[0][0].key
         self.post("/outfits/save", key=key)
-        page = self.client.get("/outfits", query_string={"occasion": "saved"}).data.decode()
+        page = self.client.get("/my-outfits").data.decode()
         first = page[page.index("<article"):page.index("</article>")]
         self.assertNotIn("hx-get=\"/outfits/piece", first)
         self.assertNotIn("from=outfit", first)

@@ -212,7 +212,7 @@ class TheStorePicker(ProductionCase):
         outfits_page = self.ada.get("/outfits").get_data(as_text=True)
         found = [html.unescape(url) for url in re.findall(r'(?:hx-get|href)="(/outfits/(?:piece|buy)\?[^"]+)"', outfits_page)]
         self.assertTrue(found, "the outfits have pop-ups and Buy pages to look at")
-        for path in ["/", "/outfits", "/list", "/list.md", "/list.csv", *found, *(f"/slot/{p}" for p in PIECES)]:
+        for path in ["/", "/outfits", "/list", *found, *(f"/slot/{p}" for p in PIECES)]:
             body = self.ada.get(path).get_data(as_text=True)
             self.assertNotIn("weekday", body.lower(), path)
         # The coat only Weekday has: the Wardrobe says why it is empty, and that ticking Weekday again fills it.

@@ -110,7 +110,7 @@ class APictureNobodyTappedFor(Later, WithPictures, AppCase):
         self.assertEqual(added.status_code, 302)
         self.assertEqual(len(self.drawn), 1, "it was tried")
         self.assertIn(outfit.key, db.saved_keys(), "the yes stands")
-        for address in ("/", "/outfits?occasion=saved", "/outfits"):
+        for address in ("/", "/my-outfits", "/outfits"):
             page = self.page(address)
             self.assertIn("See it worn", page, address)
             for word in ("without a picture", "Try again"):
