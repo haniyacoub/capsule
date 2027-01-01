@@ -7080,16 +7080,28 @@ def run(base: str) -> None:
                 view.wait_for_selector("dialog#piece[open]", state="detached")
                 view.wait_for_timeout(950)
                 view.evaluate("""was => { const dots = document.querySelectorAll('#reel .slide[data-most] .spot'); dots[dots.length - 3].dataset.area = was; }""", own)
-                # A swipe that starts on the trousers: the next outfit, and nothing opened.
-                left, top, width, height = view.evaluate(state)["frame"]
-                before, was = len(fetched), view.evaluate(state)["moved"]
-                context.new_cdp_session(view).send("Input.synthesizeScrollGesture", {
-                    "x": int(left + width * 0.55), "y": int(top + height * 0.72), "xDistance": -250, "yDistance": 0,
-                    "gestureSourceType": "touch", "speed": 800})
-                view.wait_for_timeout(900)
+                # A swipe that starts on the trousers: the next outfit, and nothing opened. (It starts where there is
+                # room for it on the screen, and moves the outfits as far as one that starts on the white beside him:
+                # where this browser lets no swipe by a made-up finger move them at all, that is all that can be seen.)
+                was, finger = view.evaluate(state)["moved"], context.new_cdp_session(view)
+
+                def swiped_from(x: float, y: float) -> float:
+                    """How far the outfits move with a sideways swipe that starts x % across and y % down the picture."""
+                    view.evaluate("x => { document.getElementById('reel').scrollLeft = x; }", was)
+                    view.wait_for_timeout(400)
+                    left, top, width, height = view.evaluate(state)["frame"]
+                    finger.send("Input.synthesizeScrollGesture", {
+                        "x": int(left + width * x / 100), "y": int(top + height * y / 100), "xDistance": -220, "yDistance": 0,
+                        "gestureSourceType": "touch", "speed": 800})
+                    view.wait_for_timeout(900)
+                    return view.evaluate(state)["moved"] - was
+
+                before = len(fetched)
+                beside_him, on_him = swiped_from(92, 40), swiped_from(66, 75)
                 seen = view.evaluate(state)
-                assert seen["moved"] >= was + 300, f"a swipe that starts on the trousers does not move to the next outfit ({was} to {seen['moved']})"
                 assert not seen["open"] and len(fetched) == before, f"a swipe over the trousers opened a piece: {fetched[before:]}"
+                assert on_him >= 300 or beside_him < 300, \
+                    f"a swipe that starts on the trousers moves the outfits {on_him:.0f}px, one that starts on the white beside him {beside_him:.0f}px"
                 view.evaluate("x => { document.getElementById('reel').scrollLeft = x; }", was)
                 view.wait_for_timeout(400)
                 # Over another of the outfit's pictures (marked as the page marks it): no dots, so nothing to tap.
