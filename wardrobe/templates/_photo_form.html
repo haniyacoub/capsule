@@ -17,7 +17,7 @@
   {# app.js says here what it made of the chosen file: ready to send, or not a picture this browser can open. #}
   <div class="photo-ready" data-photo-ready role="status" hidden><img alt="" width="54" height="72" hidden><p></p></div>
   <label class="check"><input type="checkbox" name="agree" required aria-describedby="photo-facts"> <span>This is me, I'm 18 or over, and I agree to {{ site_name }} sending this photo to {{ drawn_by }} to draw pictures of me in my outfits{{ ', and those pictures to Google to make videos of them when I ask' if videos_on }}.</span></label>
-  {# (In the welcome it is the page's main button.) #}
-  <button class="btn{{ '' if in_welcome else ' small' }}">{{ 'Replace photo' if has_photo else 'Use this photo' }}</button>
+  {# (In the welcome it is the page's main button, until he has a photo: then the way on is.) #}
+  <button class="btn{{ (' ghost' if has_photo else '') if in_welcome else ' small' }}">{{ 'Replace photo' if has_photo else 'Use this photo' }}</button>
 </form>
 <p class="muted small photo-note">Your face in a picture will be close, not exact.</p>

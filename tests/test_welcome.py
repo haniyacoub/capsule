@@ -33,6 +33,20 @@ class NewCustomers(ProductionCase):
             return profile_mod.answered()
 
     @staticmethod
+    def as_it_opens(page: str) -> dict:
+        """What a question's own form sends when "Continue" is pressed on the page untouched."""
+        form = page.split('<form class="form" method="post"', 1)[1].split("</form>", 1)[0]
+        sent: dict = {}
+        for tag in re.findall(r"<input[^>]*>", form):
+            name, value = re.search(r'name="(\w+)"', tag), re.search(r'value="([^"]*)"', tag)
+            kind = re.search(r'type="(\w+)"', tag).group(1)
+            if name and (kind not in ("checkbox", "radio") or " checked" in tag):
+                sent.setdefault(name.group(1), []).append(value.group(1) if value else "on")
+        for name, options in re.findall(r'<select name="(\w+)">(.*?)</select>', form, re.S):
+            sent[name] = re.findall(r"<option selected>([^<]*)</option>", options)
+        return sent
+
+    @staticmethod
     def fields(page: str) -> set[str]:
         """The names of the fields the page's forms send, but for the token every form has."""
         return set(re.findall(r'<(?:input|select|textarea)[^>]* name="(\w+)"', page)) - {"csrf_token"}
@@ -166,22 +180,9 @@ class TheQuestions(NewCustomers):
         with db.as_user(self.uid()):
             before = (profile_mod.load(), style.stored(), db.list_slots(), profile_mod.answered())
 
-        def as_it_opens(page: str) -> dict:
-            """What the page's own form sends when "Continue" is pressed on it untouched."""
-            form = page.split('<form class="form" method="post"', 1)[1].split("</form>", 1)[0]
-            sent: dict = {}
-            for tag in re.findall(r"<input[^>]*>", form):
-                name, value = re.search(r'name="(\w+)"', tag), re.search(r'value="([^"]*)"', tag)
-                kind = re.search(r'type="(\w+)"', tag).group(1)
-                if name and (kind not in ("checkbox", "radio") or " checked" in tag):
-                    sent.setdefault(name.group(1), []).append(value.group(1) if value else "on")
-            for name, options in re.findall(r'<select name="(\w+)">(.*?)</select>', form, re.S):
-                sent[name] = re.findall(r"<option selected>([^<]*)</option>", options)
-            return sent
-
         for n in (1, 2, 3, 4, 5):
             page = ada.get("/welcome" if n == 1 else f"/welcome/{n}").data.decode()
-            answer = ada.post("/welcome" if n == 1 else f"/welcome/{n}", data={**as_it_opens(page), "csrf_token": self.token(ada)})
+            answer = ada.post("/welcome" if n == 1 else f"/welcome/{n}", data={**self.as_it_opens(page), "csrf_token": self.token(ada)})
             self.assertEqual(answer.status_code, 302, n)
             with db.as_user(self.uid()):
                 now = (profile_mod.load(), style.stored(), db.list_slots(), profile_mod.answered())
@@ -307,6 +308,48 @@ class WhoWearsHisOutfits(WithPictures, NewCustomers):
         outfits_page = ada.get("/outfits").data.decode()
         self.assertIn("Photo saved. Pictures drawn from now on show you.", words(outfits_page))
         self.assertNotIn("Photo saved", words(ada.get("/profile").data.decode()), "said once, not again on Profile")
+
+    def test_someone_who_has_a_photo_is_not_sent_on_without_one(self):
+        # Looking through the welcome again with a photo in use: the page says it is in use, offers a different one,
+        # and the way on is "Show me outfits", not "… without a photo". His photo stays his.
+        ada = self.member("ada@example.com")
+        self.upload(ada, agree="on")
+        with db.as_user(self.uid()):
+            photo = person.photo()
+            kept = (photo.read_bytes(), db.get_setting("photo_added"), db.get_setting("photo_consent"))
+        page = ada.get("/welcome/7").data.decode()
+        said = words(page)
+        self.assertIn("The pictures show you in your outfits: they are drawn from the photo you gave.", said)
+        self.assertNotIn("without a photo", said)
+        self.assertNotIn("You can add one later", said)
+        self.assertIn('<button class="btn" name="skip" value="1" form="without-photo">Show me outfits</button>', page)
+        self.assertIn("Use a different photo", said)
+        self.assertIn('<button class="btn ghost">Replace photo</button>', page)
+        gone = self.post(ada, "/welcome/7", skip="1")
+        self.assertEqual(gone.headers["Location"], "/outfits")
+        with db.as_user(self.uid()):
+            self.assertEqual((person.photo().read_bytes(), db.get_setting("photo_added"), db.get_setting("photo_consent")), kept)
+
+    def test_going_through_all_seven_again_changes_nothing_he_did_not_change(self):
+        # With a model put together and a photo in use: every page sent as it opens leaves his profile, his plan, his
+        # model, his photo and the words he agreed to as they were.
+        ada = self.member("ada@example.com")
+        self.post(ada, "/welcome/6", build="athletic", skin="tan", hair="black", cut="short")
+        self.upload(ada, agree="on")
+
+        def state():
+            with db.as_user(self.uid()):
+                return (profile_mod.load(), db.list_slots(), person.load(), person.photo().read_bytes(),
+                        db.get_setting("photo_added"), db.get_setting("photo_consent"), profile_mod.answered())
+
+        before = state()
+        for n in (1, 2, 3, 4, 5, 6):
+            address = "/welcome" if n == 1 else f"/welcome/{n}"
+            answer = ada.post(address, data={**self.as_it_opens(ada.get(address).data.decode()), "csrf_token": self.token(ada)})
+            self.assertEqual(answer.status_code, 302, n)
+            self.assertEqual(state(), before, f"page {n} sent as it opened changed something")
+        self.assertEqual(self.post(ada, "/welcome/7", skip="1").headers["Location"], "/outfits")
+        self.assertEqual(state(), before, "the way on from his photo changed something")
 
     def test_without_a_photo_and_from_profile_as_before(self):
         # "Show me outfits without a photo": the welcome is over, and no photo is kept.

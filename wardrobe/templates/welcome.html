@@ -52,7 +52,13 @@
      here. The way on without a photo is as easy as the photo: its button belongs to the small form under it (form=)
      and stands outside it, so that on a phone it stays in reach at the foot of the screen like "Continue" and "Skip"
      on the other pages (app.css, .welcome-go). #}
+  {# Someone who has a photo already (he is looking through the welcome again): it is in use and stays in use, so the
+     page says that, and the way on is not "without a photo". #}
+  {% if has_photo %}
+  <p class="muted">The pictures show you in your outfits: they are drawn from the photo you gave. You can use a different one here, or delete it on your Profile.</p>
+  {% else %}
   <p class="muted">With a photo of you, the pictures show you in your outfits, not a model. You can add one later, or delete it, on your Profile.</p>
+  {% endif %}
   <div id="photo">
     {% for message in get_flashed_messages(category_filter=['photo']) %}
     <p class="flash bad" role="status">{{ message }}</p>
@@ -61,7 +67,11 @@
   {% with in_welcome = true %}{% include "_photo_form.html" %}{% endwith %}
   <div class="welcome-go welcome-without">
     {{ agreeing() }}
+    {% if has_photo %}
+    <button class="btn" name="skip" value="1" form="without-photo">{{ 'Show me outfits' if last else 'Continue' }}</button>
+    {% else %}
     <button class="btn ghost" name="skip" value="1" form="without-photo">{{ 'Show me outfits without a photo' if last else 'Continue without a photo' }}</button>
+    {% endif %}
   </div>
   <form class="form" id="without-photo" method="post" action="{{ url_for('welcome', step=step) }}">{{ csrf_field() }}
     {{ or_in_words() }}
