@@ -4,7 +4,6 @@
    pressed (on: among the outfits he said yes to, or on Buy this outfit), which is where the answer leads back to.
    It is sent as a plain form: a yes changes the total, what every other outfit would add and their order, so the
    whole page comes back, and says what was added or taken out, with Undo. The button keeps its id. #}
-{% from "_macros.html" import saved_chip %}
 {% set key = o.key if o is defined else key %}
 {% set is_saved = o.saved if o is defined else saved %}
 {% set its_sig = o.yes_sig if o is defined else (yes_sig if yes_sig is defined else '') %}
@@ -28,4 +27,3 @@
     {% if not is_saved and not all_yours and o is defined and o.adds %}<span class="plus">+ {{ o.adds.cost|eur }}</span>{% endif %}
   </button>
 </form>
-{% if chip is defined %}{{ saved_chip(chip, swap=true) }}{% endif %}

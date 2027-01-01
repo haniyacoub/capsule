@@ -36,11 +36,6 @@ document.addEventListener('submit', (e) => {
   if (message && !window.confirm(message)) e.preventDefault();
 });
 
-// 4. The Print button on the shopping list.
-document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-print]')) window.print();
-});
-
 // 5. Coming back with the browser's Back button: reload, so totals are current.
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) window.location.reload();
@@ -1742,9 +1737,11 @@ if (viewer) {
     const change = e.viewTransition;
     if (!change) return;
     sliding = change;
+    // (A page change the browser gives up on, as it does now and then when the new page's styles arrive late, is no
+    // error: the new page simply shows. Without the catch it was reported as a script error.)
     change.finished.finally(() => {
       if (sliding === change) sliding = null;
-    });
+    }).catch(() => {});
     const came = window.navigation && window.navigation.activation;
     if (!came || !came.from || !came.entry) return;
     let way = 0;

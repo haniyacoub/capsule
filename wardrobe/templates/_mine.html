@@ -4,7 +4,7 @@
 {% from "_macros.html" import pic %}
 {% set look = o.look if looks_on else none %}
 <li class="mine-card" id="mine-{{ o.key }}"{% if look and look.status == 'working' %} hx-get="{{ url_for('wardrobe_outfit', key=o.key) }}" hx-trigger="every 4s" hx-swap="outerHTML"{% endif %}>
-  <a href="{{ url_for('outfits_page', occasion='saved') }}#outfit-{{ o.key }}">
+  <a href="{{ url_for('my_outfits') }}#outfit-{{ o.key }}">
     <span class="mine-pic">
       {% if look and look.file %}
       <img src="{{ url_for('look_image', name=look.file) }}" alt="AI-generated picture of a model wearing this outfit" width="848" height="1264" loading="lazy" decoding="async">

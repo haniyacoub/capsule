@@ -439,19 +439,21 @@ class Viewer(AppCase):
         # The ending is chosen by the device: swipe on a touch screen, the arrows with a mouse (app.css shows one).
         self.assertIn('<span class="by-touch"> · swipe for more</span><span class="by-mouse"> · use the arrows or ← →</span>', lead)
         self.post("/outfits/save", key=some_outfits(1)[0].key)
-        saved = self.client.get("/outfits?occasion=saved").data.decode()
+        saved = self.client.get("/my-outfits").data.decode()
         self.assertIn("The outfits you said yes to, as they were when you added them. “Changed” marks a piece your "
                       "wardrobe now fills with something else.", saved)
         self.assertNotIn("by-touch", saved, "under My outfits the line says what they are, in the words above only")
 
     def test_the_chip_that_is_on_is_marked_and_the_others_are_one_group(self):
+        # (My outfits, the ones he added, is the same page under My wardrobe: its row says where he is.)
         for occasion, name in (("all", "All"), ("office", "Office"), ("everyday", "Everyday"), ("saved", "My outfits")):
-            page = self.client.get(f"/outfits?occasion={occasion}").data.decode()
-            self.assertIn('<div class="chips" role="group" aria-label="Which outfits">', page)
-            marked = re.findall(r'<a class="chip-link( on)?" href="[^"]*"( aria-current="page")?>(.*?)</a>', page, re.S)
+            page = self.client.get("/my-outfits" if occasion == "saved" else f"/outfits?occasion={occasion}").data.decode()
+            self.assertIn('<div class="chips" role="group" aria-label="%s">'
+                          % ("Where you are" if occasion == "saved" else "Which outfits"), page)
+            marked = re.findall(r'<a class="chip-link( on| to-wardrobe)?" href="[^"]*"( aria-current="page")?>(.*?)</a>', page, re.S)
             self.assertEqual([re.sub(r"<[^>]+>", "", text).strip() for on, current, text in marked if current],
                              [name], occasion)
-            self.assertTrue(all(bool(on) == bool(current) for on, current, text in marked), occasion)
+            self.assertTrue(all((on == " on") == bool(current) for on, current, text in marked), occasion)
             self.assertEqual(page.count('class="btn ghost shuffle"'), 0 if occasion == "saved" else 1, occasion)
 
     def test_each_outfit_has_a_heading_that_agrees_with_the_chip(self):
@@ -652,7 +654,7 @@ class Viewer(AppCase):
     def test_saved_outfits_are_shown_the_same_way(self):
         outfit = some_outfits(1)[0]
         self.post("/outfits/save", key=outfit.key)
-        page = self.client.get("/outfits?occasion=saved").data.decode()
+        page = self.client.get("/my-outfits").data.decode()
         self.assertIn(f'id="outfit-{outfit.key}"', page)
         self.assertIn("1 / 1", page)
         # It is shown as it was when he added it; the same pieces with today's products are one tap away, to buy.
@@ -1484,7 +1486,7 @@ class Pictures(WithPictures, AppCase):
         self.drawn.clear()                                             # (the yes drew it as it was then: on_yes)
         self.post("/outfits/look", key=outfit.key)
         self.assertEqual(len(self.drawn), 1)
-        self.assertEqual(self.client.get("/outfits?occasion=saved").data.decode().count("look-pic"), 1)
+        self.assertEqual(self.client.get("/my-outfits").data.decode().count("look-pic"), 1)
         # He answered it, so it is not among the outfits on offer; "See it with today's products" shows it there.
         self.assertEqual(self.client.get("/outfits").data.decode().count("look-pic"), 0)
         self.assertEqual(self.client.get(f"/outfits?at={outfit.sig}").data.decode().count("look-pic"), 1)
@@ -1541,7 +1543,7 @@ class Pictures(WithPictures, AppCase):
             self.post(f"/slot/{piece.view.slot['id']}/own")
         self.assertIsNone(outfits.find(selection.build(), outfit.key))
         self.assertIn("look-pic", self.post("/outfits/look", key=outfit.key).data.decode())
-        self.assertIn("look-pic", self.client.get("/outfits?occasion=saved").data.decode())
+        self.assertIn("look-pic", self.client.get("/my-outfits").data.decode())
         self.assertEqual(self.post("/outfits/look", key="0" * 12).status_code, 409)
 
     def test_a_picture_deleted_by_hand_is_simply_drawn_again(self):
@@ -3237,7 +3239,7 @@ class MorePhotosOnlyOnYes(WithPictures, ProductionCase):
     def test_after_a_yes_more_photos_is_offered_and_draws_them(self):
         self.ask()
         self.say_yes()
-        page = words(self.ada.get("/outfits?occasion=saved").data.decode())
+        page = words(self.ada.get("/my-outfits").data.decode())
         self.assertIn("More photos", page)
         self.assertNotIn("Add it to your wardrobe for more photos", page)
         self.ask(more="1", shown="front")

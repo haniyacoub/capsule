@@ -672,8 +672,8 @@ def create_app() -> Flask:
     def way_back() -> dict:
         """A piece's page opened from an outfit's pop-up ("Compare all 3 options") has ?from=outfit&at=<the
         outfit>&occasion=<its filter> in its address: its way back leads to that outfit, and the Outfits tab stays
-        lit. These are those address arguments, checked (an occasion that is not one is left out; "saved", the
-        Saved outfits, is kept, as the Outfits page takes it), or {} for a page that is part of the Wardrobe. The
+        lit. These are those address arguments, checked (an occasion that is not one is left out: also "saved", which
+        was one while My outfits was a filter of Outfits), or {} for a page that is part of the Wardrobe. The
         page's buttons and links carry them, and so does every answer that sends the browser back to the page: any
         button pressed without JavaScript, and adding, completing or removing a product by hand (those forms always
         post plainly)."""
@@ -681,12 +681,11 @@ def create_app() -> Flask:
         if not at:
             return {}
         occasion = request.args.get("occasion", "")
-        known = occasion in outfits.OCCASIONS or occasion == "saved"
-        return {"from": "outfit", "at": at, **({"occasion": occasion} if known else {})}
+        return {"from": "outfit", "at": at, **({"occasion": occasion} if occasion in outfits.OCCASIONS else {})}
 
     def back_to(where: str | None, outfit: str, occasion: str | None, **said) -> str:
         """The page a change to a piece was made from, to go back to it: the outfit it was made in (the pop-up, or
-        the outfit's own list of pieces), the Saved outfits, the Wardrobe, the Shopping list, Buy this outfit, or
+        the outfit's own list of pieces), My outfits ("saved"), the Wardrobe, the Shopping list, Buy this outfit, or
         the piece's own page ("slot").
         Those are the places that offer a swap for a product sold out in his size (_sold_out.html); the form says
         which in `back`. `said`: what the change did, for the line there with Undo (change_said). Buy this outfit
@@ -701,7 +700,7 @@ def create_app() -> Flask:
         if where == "list":
             return url_for("list_page", **said)
         if where == "saved":
-            return url_for("outfits_page", occasion="saved", **said)
+            return url_for("my_outfits", **said)
         if where == "buy" and outfit and outfits.find_by_sig(selection.build(), outfit) is not None:
             return url_for("outfits_buy", at=outfit, **said)
         return url_for("outfits_page", at=outfit or None,
@@ -1350,13 +1349,29 @@ def create_app() -> Flask:
 
     @app.get("/outfits")
     def outfits_page():
+        """Outfits: the outfits on offer, which he has not answered yet. The ones he said yes to are not here: they
+        are part of My wardrobe (my_outfits). They were a filter of this page ("?occasion=saved"): an address from
+        before leads to where they are now, with whatever else it said."""
         if guests.is_guest():
             return guest_outfits()
+        if request.args.get("occasion") == "saved":
+            return redirect(url_for("my_outfits", **{name: value for name, value in request.args.items()
+                                                     if name != "occasion"}))
+        occasion = request.args.get("occasion") or usual_occasion()
+        return outfits_shown(occasion if occasion in outfits.OCCASIONS else "all")
+
+    @app.get("/my-outfits")
+    def my_outfits():
+        """My outfits: the outfits he said yes to, one at a time and large, as Outfits shows the ones on offer. It is
+        part of My wardrobe: that tab is lit, "See them large" and each outfit's card there lead here (wardrobe.html,
+        _mine.html), and the row under the picture leads back. A visitor is sent to log in first (guests.at_the_door)."""
+        return outfits_shown("saved")
+
+    def outfits_shown(occasion: str):
+        """The page of outfits, one at a time: the ones on offer under a filter (OCCASIONS), or, for "saved", the ones
+        he said yes to (my_outfits)."""
         db.note_event("outfits", once_in=db.SITTING)       # for the owner's count of a trial (trial.py)
         w = selection.build()
-        occasion = request.args.get("occasion") or usual_occasion()
-        if occasion not in outfits.OCCASIONS and occasion != "saved":
-            occasion = "all"
         n, seed = place(request.args)
         front, held = front_of(request.args), 0
         rows = db.list_saved()      # the outfits he said yes to
@@ -1425,7 +1440,8 @@ def create_app() -> Flask:
             waits_here = dict((name, at) for name, at in kinds_waiting(profile_mod.load())
                               if name == capsule.KIND_NAMES[occasion]) or None
             street_missing = street_empty(w) if occasion == "street" else ""
-        return page("outfits.html", w=w, tab="outfits", boards=boards, total=total, n_saved=len(saved), removed=removed,
+        return page("outfits.html", w=w, tab="wardrobe" if occasion == "saved" else "outfits", boards=boards,
+                    total=total, n_saved=len(saved), removed=removed,
                     answer=answer, n_declined=n_declined, news=wardrobe_news(w),
                     reusing=bool(yes_sigs) and any(b.get("adds") and b["adds"].have and not b["adds"].in_wardrobe
                                                    for b in boards[held:]) and len(boards) - held > 1,
@@ -1488,19 +1504,22 @@ def create_app() -> Flask:
 
     def shot_shown(outfit_key: str, shot: str, ask: str = "") -> str:
         """Where a picture asked for without JavaScript leads: back to the outfits page it was asked from (its
-        occasion, its outfits), with that outfit in view (#outfit-<key>) showing the picture that was asked for
+        occasion, its outfits; or My outfits), with that outfit in view (#outfit-<key>) showing the picture that was
+        asked for
         (shot=, shot_of=; nothing for the front picture). So a tap on Street shows the street, not the front again.
         `ask`: what the page asks under that outfit's picture before anything is drawn (ask=, ask_of=; the
         questions are in _look_ask.html)."""
         back = urlsplit(request.referrer or "")
-        same = back.path == url_for("outfits_page") and back.netloc in ("", request.host)
+        here = back.netloc in ("", request.host)
+        page_of = "my_outfits" if here and back.path == url_for("my_outfits") else "outfits_page"     # (My outfits)
+        same = here and back.path == url_for(page_of)
         args = {name: value for name, value in parse_qsl(back.query)
                 if same and name not in ("shot", "shot_of", "ask", "ask_of")}
         if shot != looks.FRONT:
             args.update(shot=shot, shot_of=outfit_key)
         if ask:
             args.update(ask=ask, ask_of=outfit_key)
-        return url_for("outfits_page") + (f"?{urlencode(args)}" if args else "") + f"#outfit-{outfit_key}"
+        return url_for(page_of) + (f"?{urlencode(args)}" if args else "") + f"#outfit-{outfit_key}"
 
     def more_offered(outfit_key: str) -> bool:
         """Whether "More photos" and "See it move" are offered on this outfit (config/looks.toml, more_only_on_yes):
@@ -1855,17 +1874,21 @@ def create_app() -> Flask:
         from his photo) with no label (review N13; EU AI Act, Article 50). Who may see the page is exactly who may
         see the file itself (looks.image, the same check): a picture made from a customer's photo only by him; one
         of the house model (made from no photo) by any signed-in customer with its address, as the file always
-        could be (looks._view). `outfit`: the outfit it is of, for the way back; the way back is to the Outfits page
-        he came from, where there is one, else to that outfit on Outfits."""
+        could be (looks._view). `outfit`: the outfit it is of, for the way back; the way back is to the page of outfits
+        he came from (Outfits, or My outfits), where there is one, else to that outfit on Outfits, or on My outfits if
+        it is one of his."""
         if looks.image(name) is None:
             abort(404)
         key = request.args.get("outfit", "")
         key = key if re.fullmatch(r"[0-9a-f]{12}", key) else ""
-        back = url_for("outfits_page", _anchor=f"outfit-{key}" if key else None)
         came = urlsplit(request.referrer or "")
-        if came.netloc == request.host and came.path.startswith("/outfits") and not came.path.startswith("/outfits/"):
+        here = came.netloc == request.host
+        # From My outfits, or with no page to go back to and an outfit of his: that is where it is shown.
+        mine = (came.path == url_for("my_outfits")) if here and came.path else key in db.saved_keys()
+        back = url_for("my_outfits" if mine else "outfits_page", _anchor=f"outfit-{key}" if key else None)
+        if here and (mine or came.path.startswith("/outfits") and not came.path.startswith("/outfits/")):
             back = came.path + (f"?{came.query}" if came.query else "") + (f"#outfit-{key}" if key else "")
-        return page("look_full.html", tab="outfits", name=name, back=back)
+        return page("look_full.html", tab="wardrobe" if mine else "outfits", name=name, back=back, mine=mine)
 
     @app.post("/outfits/save")
     def outfits_save():
@@ -1881,8 +1904,9 @@ def create_app() -> Flask:
         other outfit of his wears: the page it leads back to names them, and its Undo ("want": restore) puts back
         exactly what was removed. The last outfit taken out is kept for that (the setting "removed_outfit").
 
-        Where it leads back to: the outfits he said yes to (the form says on=saved), Buy this outfit (on=buy), or
-        the outfits on offer. There he goes on from where he was: the outfits that stood in front of the one he
+        Where it leads back to: My outfits, the outfits he said yes to (the form says on=saved), Buy this outfit
+        (on=buy), or the outfits on offer. There he goes on from where he was: the outfits that stood in front of the
+        one he
         said yes to keep their places (same_row, "front"), the others follow, those that reuse most of what he now
         has first, and the page comes back on the first of those: the address ends "#outfit-<its key>", which moves
         the row there with or without JavaScript.
@@ -1958,13 +1982,12 @@ def create_app() -> Flask:
                                                **yes.answered(outfit.label, occasion or usual_occasion(), pieces,
                                                               row_now, key, said_before, shown_number(request.form))})
         if request.headers.get("HX-Request"):
-            # A page from before the button was a plain form: its new state and the chip with its new number.
-            return render_template("_save_button.html", key=key, saved=want != "remove", yes_sig=sig,
-                                   chip=len(db.saved_keys()))
+            # A page from before the button was a plain form: its new state.
+            return render_template("_save_button.html", key=key, saved=want != "remove", yes_sig=sig)
         if where == "saved":
             if want == "remove":        # the page from its top, where it says what was taken out, with Undo
-                return redirect(url_for("outfits_page", occasion="saved", removed=key))
-            return redirect(url_for("outfits_page", occasion="saved", _anchor=f"outfit-{key}"))     # shown again
+                return redirect(url_for("my_outfits", removed=key))
+            return redirect(url_for("my_outfits", _anchor=f"outfit-{key}"))     # shown again
         if where == "buy" and sig and outfits.find_by_sig(selection.build(), sig) is not None:
             return redirect(url_for("outfits_buy", at=sig))
         row = same_row(request.form, stays)
@@ -2115,19 +2138,6 @@ def create_app() -> Flask:
         if name:
             db.note_event("store", name)
         return Response(status=204)
-
-    @app.get("/list.md")
-    def list_markdown():
-        # "Download as plain text" (list.html): a .txt file, which every phone and computer opens (review N16).
-        text = export.to_markdown(export.build(selection.build().mine))
-        return Response(text, mimetype="text/plain; charset=utf-8",
-                        headers={"Content-Disposition": "attachment; filename=shopping-list.txt"})
-
-    @app.get("/list.csv")
-    def list_csv():
-        text = export.to_csv(export.build(selection.build().mine))
-        return Response("\ufeff" + text, mimetype="text/csv; charset=utf-8",   # BOM: Excel reads the € sign
-                        headers={"Content-Disposition": "attachment; filename=shopping-list.csv"})
 
     @app.post("/outfits/tryon")
     def outfits_tryon():

@@ -297,9 +297,11 @@ product page before relying on a "between sizes" note.
 - **Your wardrobe is the outfits you say yes to** (`wardrobe/yes.py`). "Add to
   my wardrobe" on an outfit puts its pieces into your wardrobe; "Not for me"
   means that outfit is not offered again (both have Undo). **My wardrobe** (`/`)
-  shows those outfits first, on the model, then their pieces store by store,
-  each with a button to the store; the same list to print or download is at
-  `/list`. My wardrobe,
+  shows those outfits first, on the model ("See them large" opens them one at a
+  time at `/my-outfits`, still under My wardrobe: **Outfits** shows only outfits
+  on offer), then their pieces store by store,
+  each with a button to the store; the same pieces as a shopping list, with
+  the size to order, are at `/list`. My wardrobe,
   the shopping list and the budget bar count only those pieces. Each outfit on
   offer says what it would add ("2 new pieces 208.99 €, 3 already in your
   wardrobe"), outfits that reuse your pieces come first, and one that would
@@ -317,7 +319,7 @@ product page before relying on a "between sizes" note.
   store has its own basket and checkout, so nothing can pay for all of them in
   one go.
 - **List**: everything selected now, grouped by store, with the size to order,
-  links, subtotals and the notes above. Download it as Markdown or CSV, or print.
+  links and subtotals.
 
 ## AI pictures of outfits (optional, costs money)
 

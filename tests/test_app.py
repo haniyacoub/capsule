@@ -1068,13 +1068,11 @@ class BuyingInYourSizes(AppCase):
         for name, words in self.both().items():
             self.assertIn("Prices include VAT. Each store adds its own delivery costs at checkout.", words, name)
             self.assertIn("You pay once per store, as each has its own basket and checkout.", words, name)
-        self.assertIn("Prices include VAT. Each store adds its own delivery costs at checkout.",
-                      self.client.get("/list.md").data.decode())
 
     def test_what_you_own_is_named_the_same_way_everywhere(self):
         outfit = self.outfit()
         self.post(f"/slot/{outfit.slots[-1]}/own")
-        for page in (self.read("/outfits/buy", at=outfit.sig), self.read("/list"), self.read("/list.md")):
+        for page in (self.read("/outfits/buy", at=outfit.sig), self.read("/list")):
             self.assertIn("You already own", page)
             self.assertNotIn("Already yours", page)
             self.assertNotIn("Already own", page)
