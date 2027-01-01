@@ -154,6 +154,34 @@ collar = [50, 22]   # a shirt under a jumper shows only here
 bottom = [45, 66]   # thigh
 shoes  = [58, 92]   # the middle of one shoe
 
+# Where a tap on the man himself opens a piece (on a touch screen: app.js 6f), so
+# that nobody has to hit a dot: a tap in one of these boxes opens the piece worn
+# there. Each box is [left, top, right, bottom] in % of the front picture, like
+# the dots' places.
+#   feet, legs   the shoes, the trousers
+#   sides        the sleeves and outer panels of whatever is worn outermost: the
+#                coat or jacket, or without one the blazer, the jumper, the shirt
+#   skirt        a coat's panels below the hands (a jacket ends above them, so
+#                only a coat takes these)
+#   chest        between the sides: the layer that covers the chest (under a
+#                coat the blazer or the jumper; else whatever is worn outermost)
+#   strip        the chest's upper middle, where a layer worn open (a blazer, a
+#                cardigan, an overshirt) shows the T-shirt or shirt under it
+#   collar       where a shirt under a jumper shows
+# These five have no room in common, so a tap opens one piece; the strip and
+# the collar lie in the chest and come before it. A tap anywhere else (his
+# head, the white around him) opens nothing. Measured on the same pictures as
+# the dots; nudge them here like the dots, and keep each dot in its own piece's
+# box. Without this table only the dots open a piece.
+[taps]
+feet   = [[34, 88, 68, 98]]
+legs   = [[40, 50, 62, 66], [34, 66, 68, 88]]
+sides  = [[27, 17, 40, 58], [62, 17, 75, 58]]
+skirt  = [[27, 58, 40, 66], [62, 58, 75, 66]]
+chest  = [[40, 17, 62, 50]]
+strip  = [[46, 17, 55, 44]]
+collar = [[44, 17, 58, 23]]
+
 
 # "See it move": a short AI video of an outfit (videos.py). Under whichever of
 # an outfit's pictures is showing (the front one, a pose or a surrounding), "See

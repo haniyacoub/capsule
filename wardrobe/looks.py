@@ -15,7 +15,8 @@ background while the page asks every few seconds whether it is done.
 Each outfit has up to six pictures. The first is the front picture: the man
 standing, facing the camera, on a white studio background, drawn from the
 words. It is the one drawn first ("See it worn", or by itself with auto or
-by_itself_per_day in config/looks.toml) and the one the dots sit on. The other
+by_itself_per_day in config/looks.toml) and the one the dots sit on, and the
+one whose clothes can be tapped (place_spots). The other
 five (two more poses in the studio, three surroundings: [poses] and [scenes]
 in config/looks.toml) are drawn only when the customer taps "More photos", and
 they are made FROM the front picture: that picture is sent to the image service
@@ -26,7 +27,8 @@ A picture made from a front picture belongs with it: when the front picture is
 drawn again, the pictures made from the old one are deleted.
 
 All of it is off until a key is set (settings.py). The wording, the service,
-the limits and where the dots sit are in config/looks.toml. A finished picture
+the limits, where the dots sit and where a tap on the man opens which piece
+are in config/looks.toml. A finished picture
 can also be made into a short video ("See it move"): videos.py.
 """
 from __future__ import annotations
@@ -166,6 +168,29 @@ def _check(data: dict) -> None:
         if not (isinstance(pair, list) and len(pair) == 2
                 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100 for v in pair)):
             raise ConfigError(f"hotspots.{name} must be two percentages, like [50, 30]")
+
+    taps = config.table(data.get("taps") or {}, "taps")       # (without it only the dots open a piece)
+    apart: list[list[float]] = []                # the boxes that have no room in common
+    for name, group in taps.items():
+        if name not in TAPS:
+            raise ConfigError(f"taps.{name}: not a place on the man ({', '.join(TAPS)})")
+        if not isinstance(group, list) or not group:
+            raise ConfigError(f"taps.{name} must be a list of boxes, like [[34, 88, 68, 98]]")
+        for box in group:
+            if not (isinstance(box, list) and len(box) == 4
+                    and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100 for v in box)
+                    and box[0] < box[2] and box[1] < box[3]):
+                raise ConfigError(f"taps.{name}: each box is [left, top, right, bottom] in percent, like [34, 88, 68, 98]")
+            if name in IN_THE_CHEST:
+                continue
+            if any(box[0] < other[2] and other[0] < box[2] and box[1] < other[3] and other[1] < box[3] for other in apart):
+                raise ConfigError(f"taps.{name}: the box {box} shares room with another box (a tap there could open two pieces)")
+            apart.append(box)
+    for name in IN_THE_CHEST:                    # what shows inside the chest lies in the chest
+        for box in taps.get(name) or []:
+            if not any(box[0] >= chest[0] and box[1] >= chest[1] and box[2] <= chest[2] and box[3] <= chest[3]
+                       for chest in taps.get("chest") or []):
+                raise ConfigError(f"taps.{name}: the box {box} must lie in the chest (taps.chest)")
 
 
 def _check_videos(videos: dict) -> None:
@@ -361,17 +386,47 @@ def fingerprint(chosen: imagegen.Service, text: str, mark: str = "") -> str:
     return hashlib.sha256("\x1f".join((chosen.tag, mark, text)).encode()).hexdigest()[:24]
 
 
+TAPS = ("feet", "legs", "sides", "skirt", "chest", "strip", "collar")   # the places on the man a tap can land in ([taps])
+IN_THE_CHEST = ("strip", "collar")                      # … of which these two lie inside the chest
+UPPER = ("outer", "mid", "top")                         # what is worn above the waist, outermost first
+
+
 def place_spots(pieces: list[dict], rules: dict) -> None:
-    """Give each piece the place of its dot on the picture: piece["spot"] = [left %, top %]."""
-    spots = rules["hotspots"]
+    """Give each piece the place of its dot on the picture: piece["spot"] = [left %, top %].
+
+    And where a tap on the man himself opens it ([taps], app.js 6f): piece["area"], boxes of [left, top, right,
+    bottom] in % of the picture. The shoes have the feet and the trousers the legs. Above the waist, whatever is
+    worn outermost has the sleeves and outer panels (a coat also its panels below the hands). The chest between
+    them is the layer's that covers it: the first that is no coat or jacket. What is worn under that layer shows
+    in less of the chest, and has that: under a jumper the collar, under a layer worn open (a blazer, a cardigan,
+    an overshirt) the strip down the upper middle. Those two lie inside the chest, so the page looks for a tap's
+    piece from the innermost layer outwards (app.js). Each dot is in its own piece's box."""
+    spots, taps = rules["hotspots"], rules.get("taps") or {}
     under_jumper = any(p.get("role") == "mid" and p.get("category") == "knit" for p in pieces)
+    upper = [p for p in pieces if p.get("role", "top") in UPPER]
+    outermost = min(upper, key=lambda p: UPPER.index(p.get("role", "top")), default=None)     # (of two: the first)
+    layers = [p for p in upper if p.get("role", "top") != "outer"]     # what shows in the chest, outermost first
     for piece in pieces:
-        role = piece.get("role", "top")
+        role = worn = piece.get("role", "top")
         if under_jumper and role == "top":
             role = "collar"                     # only the shirt's collar shows
-        elif under_jumper and role == "mid":
-            role = "top"                        # the jumper covers the chest
+        elif role == "mid" and piece.get("category") == "knit":
+            role = "top"                        # the jumper covers the chest (a blazer open over it keeps its panel)
         piece["spot"] = spots.get(role, spots["top"])
+        area: list = []
+        if worn == "shoes":
+            area = taps.get("feet") or []
+        elif worn == "bottom":
+            area = taps.get("legs") or []
+        elif worn in UPPER:
+            if piece is outermost:
+                area = area + (taps.get("sides") or []) + ((taps.get("skirt") or []) if piece.get("category") == "coat" else [])
+            depth = next((i for i, layer in enumerate(layers) if layer is piece), None)
+            if depth == 0:
+                area = area + (taps.get("chest") or [])
+            elif depth is not None:             # under a jumper the collar, under a layer worn open the strip
+                area = area + (taps.get("collar" if layers[depth - 1].get("category") == "knit" else "strip") or [])
+        piece["area"] = area
 
 
 # ── one picture: where it stands ──────────────────────────────────────────────
@@ -663,7 +718,8 @@ def attach(boards: list[dict]) -> bool:
 
     board["photos"]: its pictures (Photo), the front one first. board["shot"] and board["look"]: the one shown large
     and its state (or None): the front picture, unless the page asked for another (board["shot"], a small picture
-    tapped without JavaScript: app.outfits_look) and there is something of it to show."""
+    tapped without JavaScript: app.outfits_look) and there is something of it to show. Each piece also gets where
+    on the front picture a tap opens it (place_spots)."""
     chosen = service()
     if chosen is None:
         return False

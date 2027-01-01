@@ -2455,8 +2455,8 @@ def run(base: str) -> None:
             # anywhere within 22px of a dot's middle is a tap on it (44px to aim at). With a mouse they are out of sight
             # until the pointer is over the picture or over the list of pieces beside it, or the keyboard is in either;
             # pointing at a line of the list marks that piece's dot, and pointing at a dot marks its line. On a phone
-            # (no pointer to hover with) they are always there: as the pieces' photos down the picture's side
-            # (the_pieces_down_the_side measures those), each as easy to tap. And a video left showing does not leave the model
+            # (no pointer to hover with) they are always there, and there a tap on the garment itself opens its piece
+            # too (a_tap_on_the_man). And a video left showing does not leave the model
             # without his dots when the row comes back to that outfit: it goes back to the picture.
             dots = """s => [...document.querySelectorAll(s + ' .spot')].map(d => { const b = d.getBoundingClientRect(), style = getComputedStyle(d);
                 const x = b.x + b.width / 2, y = b.y + b.height / 2, ring = parseFloat(style.boxShadow.split('px')[3]) || 0;
@@ -2527,22 +2527,13 @@ def run(base: str) -> None:
                 "back on an outfit whose video was left showing, the model stands there without his dots"
             page.mouse.move(2, 2)
 
-            # On a phone: always there, and as easy to tap. There each dot is its piece's photo, in a column on the
-            # picture's right edge: 44px across to aim at, like a dot. In a box too small for the photos (here made
-            # 200px wide) they are dots again: as small as on a computer, with the same room to tap.
+            # On a phone: always there, as small, as easy to tap.
             context, other = logged_in_on(browser, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
             try:
                 other.goto(base + yes_page(), wait_until="networkidle")
                 other.wait_for_selector(f"{first} .look-pic img")
                 motion_ended(other)
-                found = other.evaluate(dots, first)
-                assert found and len(found) == other.locator(f"{first} .piece-row").count(), f"on a phone: not a photo per piece: {found}"
-                assert all(d["seen"] == 1 for d in found), f"on a phone, where nothing can be pointed at, the pieces' photos do not show: {found}"
-                assert all(d["across"] >= 36 for d in found), f"on a phone the pieces are not photos: {found}"
-                assert all(d["aim"] for d in found), f"on a phone a tap 21px from a photo's middle misses it: {found}"
-                other.evaluate("() => document.querySelector('.looks').style.setProperty('--stage-w', '200px')")
-                other.wait_for_timeout(200)
-                found = small_with_room_to_tap(other, "on a phone, in a small box")
+                found = small_with_room_to_tap(other, "on a phone")
                 assert all(d["seen"] == 1 for d in found), f"on a phone, where nothing can be pointed at, the dots do not show: {found}"
             finally:
                 context.close()
@@ -2817,9 +2808,8 @@ def run(base: str) -> None:
             other.wait_for_selector(f"{first} .look-pic img")
             coat = other.locator(f"{first} .spot[aria-label*=coat i]")         # the tallest pop-up: the coat's
             spot = coat.first if coat.count() else other.locator(f"{first} .spot").first
-            # The page a little way down, with the photo to be tapped whole on the screen: the coat's is the first of
-            # the column, near the picture's top, and a tap on a photo that is half out of sight would first bring
-            # it in (and so move the page itself).
+            # The page a little way down, with the dot to be tapped whole on the screen: a tap on a dot that is half
+            # out of sight would first bring it in (and so move the page itself).
             other.evaluate("el => window.scrollTo(0, Math.min(120, el.getBoundingClientRect().top + scrollY - 12))", spot.element_handle())
             other.wait_for_timeout(300)
             still = other.evaluate("scrollY")
@@ -6894,114 +6884,263 @@ def run(base: str) -> None:
             page.evaluate("() => document.querySelector('.looks').style.removeProperty('--stage-w')")
             page.set_viewport_size({"width": 1280, "height": 860})
 
-        def the_pieces_down_the_side():
-            # On a phone each piece's dot on the picture is the piece's own photo instead: one column down the
-            # picture's right edge, where the studio's white is, so the real garment stands beside the drawn one and
-            # nothing lies on the man. Measured on the outfit with the most pieces, on five phones, and again with five
-            # pieces, the most an outfit can have (outfits.evaluate: where it has fewer, its last photo is copied
-            # until there are five): a photo for every
-            # piece, each at least 36px wide and tall, in the picture, right of 78% of its width (the man ends at
-            # about 72% on every front picture; in the narrowest box that still has the column it starts at 79%), from
-            # 52px down (under "See it move" and under a band of two lines), one under the other
-            # without touching, clear of the name, the price, the label 'AI picture' and "See it move"; no label over
-            # it; and the picture is exactly as large as the box it lies in (the column takes it no room: its size
-            # is measured by the_outfit_on_a_phones_first_screen). A tap on a photo opens that piece. Over one of the
-            # outfit's other pictures there is no column (the man stands elsewhere there). In a box under 215px wide
-            # the dots are dots again, and on a computer they always are: also in a window as narrow as a phone that
-            # is worked with a mouse, where the arrow to the next outfit stands on the picture's right edge.
-            measure = """() => { const box = el => el.getBoundingClientRect(), slide = document.querySelector('#reel .slide[data-most]');
-                const stage = box(slide.querySelector('.stage')), picture = box(slide.querySelector('.look-pic'));
-                const spots = [...slide.querySelectorAll('.spot')].filter(d => d.getClientRects().length), boxes = spots.map(box);
+        def a_tap_on_the_man():
+            # On a touch screen the clothes on the man can be tapped, so nobody has to hit a dot: a tap on the front
+            # picture opens the piece that is worn where it landed (app.js 6f; where each piece is comes from
+            # config/looks.toml [taps], and tests/test_tap_the_clothes.py checks those places for every outfit).
+            # Here a customer who has just signed up, on a phone the size a browser shows (390 x 664). Nothing lies
+            # on the man but the dots, which are dots, and the picture is exactly as large as its box. Until he has
+            # opened a piece from a picture it says "Tap the clothes" in its top left corner: in the studio's white,
+            # ending before his head begins (43% across on every front picture) and above his shoulders, clear of the
+            # dots and of everything else on the picture, on four phones. A tap on the trousers, a shoe, a sleeve and
+            # the chest opens that piece, and its dot shows its ring. With the first piece opened the hint is gone,
+            # and it stays gone. A tap on his head, on the white beside him or on the outfit's name opens nothing
+            # and asks the server nothing. A swipe that starts on the trousers moves on to the next outfit and
+            # opens nothing. Over another of the outfit's pictures, where there are no dots, a tap opens nothing.
+            # With a mouse a click on the trousers opens nothing, and no hint shows: there the dots are the way,
+            # as before. And once he has added the outfit, with "See it move" on its picture, its clothes are tapped
+            # all the same.
+            who = "tapstheclothes@example.com"
+            context = browser.new_context(viewport={"width": 390, "height": 664}, is_mobile=True, has_touch=True)
+            view = context.new_page()
+            view.on("pageerror", lambda e: failures.append(f"script error: {e}"))
+            fetched: list[str] = []        # each pop-up the page asked for
+
+            def a_pop_up(request) -> None:
+                if "/outfits/piece?" in request.url:
+                    fetched.append(request.url)
+
+            view.on("request", a_pop_up)
+            most, popup = "#reel .slide[data-most]", "dialog#piece[open] #piece-title"
+            mark = """() => { const slides = [...document.querySelectorAll('#reel .slide[id^=outfit-]')], count = one => one.querySelectorAll('.spot').length;
+                const most = slides.reduce((a, b) => count(b) > count(a) ? b : a), reel = document.getElementById('reel');
+                most.dataset.most = '1'; reel.style.scrollBehavior = 'auto'; reel.scrollLeft = reel.clientWidth * slides.indexOf(most);
+                return count(most); }"""
+            state = """() => { const slide = document.querySelector('#reel .slide[data-most]'), box = el => el.getBoundingClientRect();
+                const frame = box(slide.querySelector('.spots')), picture = box(slide.querySelector('.look-pic')), hint = slide.querySelector('.tap-hint');
+                const dots = [...slide.querySelectorAll('.spot')], h = hint && hint.getClientRects().length ? box(hint) : null;
                 const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-                const others = [...slide.querySelectorAll('.about-head h2, .board-cost, .look-pic .ai-chip, .vid-pill, .look .band')]
+                const others = [...slide.querySelectorAll('.spot, .about-head h2, .board-cost, .look-pic .ai-chip, .vid-pill, .look .band')]
                     .filter(el => el.getClientRects().length).map(box);
-                return {stage: stage.width, picture: [picture.width, picture.height], pieces: slide.querySelectorAll('.piece-row').length,
-                        shown: spots.length, sizes: boxes.map(b => [Math.round(b.width), Math.round(b.height)]),
-                        photos: spots.filter(d => { const pic = d.querySelector('.pic'); return pic && box(pic).height >= 30 && box(pic).width >= 30; }).length,
-                        tips: spots.filter(d => getComputedStyle(d.querySelector('.tip')).display !== 'none').length,
-                        seen: spots.every(d => +getComputedStyle(d).opacity === 1),
-                        inside: boxes.every(b => b.left >= picture.left && b.right <= picture.right + .5 && b.top >= picture.top && b.bottom <= picture.bottom + .5),
-                        from: boxes.length ? (Math.min(...boxes.map(b => b.left)) - picture.left) / picture.width : 0,
-                        top: boxes.length ? Math.min(...boxes.map(b => b.top)) - picture.top : 0,
-                        column: boxes.every((b, i) => !i || (Math.abs(b.left - boxes[i - 1].left) < 1 && b.top >= boxes[i - 1].bottom + 2)),
-                        crossed: boxes.some(b => others.some(o => meet(b, o)))}; }"""
-            context, other = logged_in_on(browser, viewport={"width": 390, "height": 664}, is_mobile=True, has_touch=True)
+                return {frame: [picture.left, picture.top, picture.width, picture.height], picture: [picture.width, picture.height],
+                        dots_box: [frame.left - picture.left, frame.top - picture.top, frame.width - picture.width, frame.height - picture.height],
+                        stage: box(slide.querySelector('.stage')).width,
+                        names: dots.map(d => d.getAttribute('aria-label').split(',')[0]),
+                        places: dots.map(d => parseFloat(d.style.getPropertyValue('--x'))),
+                        rows: dots.map(d => parseFloat(d.style.getPropertyValue('--y'))),
+                        dots: dots.map(d => [Math.round(box(d).width), Math.round(box(d).height), +getComputedStyle(d).opacity]),
+                        photos: slide.querySelectorAll('.spots .pic, .spots img').length,
+                        lit: dots.filter(d => d.classList.contains('lit')).map(d => d.getAttribute('aria-label').split(',')[0]),
+                        hint: h && {words: hint.textContent.trim(), ends: (h.right - frame.left) / frame.width, from: h.left - frame.left,
+                                    foot: (h.bottom - frame.top) / frame.height, top: h.top - frame.top,
+                                    crossed: others.some(o => meet(h, o)), taps: getComputedStyle(hint).pointerEvents},
+                        hints: document.querySelectorAll('.tap-hint').length, open: !!document.querySelector('dialog#piece[open]'),
+                        moved: document.getElementById('reel').scrollLeft}; }"""
+
+            def tap(x: float, y: float) -> None:
+                """A finger on the picture, x % across and y % down."""
+                left, top, width, height = view.evaluate(state)["frame"]
+                view.touchscreen.tap(left + width * x / 100, top + height * y / 100)
+
+            def nothing_opened(where: str, before: int) -> None:
+                view.wait_for_timeout(600)
+                seen = view.evaluate(state)
+                assert not seen["open"] and len(fetched) == before and not seen["lit"], \
+                    f"a tap {where} opened a piece, or asked for one: {fetched[before:]}, {seen['lit']}"
+
             try:
-                other.goto(base + "/outfits", wait_until="networkidle")
-                other.evaluate("() => document.querySelectorAll('main .demo').forEach(notice => notice.remove())")
-                at, pieces = other.evaluate("""() => { const slides = [...document.querySelectorAll('#reel .slide:not(.more-slide)')];
-                    const count = s => s.querySelectorAll('.spot').length, most = slides.reduce((a, b) => count(b) > count(a) ? b : a);
-                    most.dataset.most = '1'; const reel = document.getElementById('reel'); reel.style.scrollBehavior = 'auto';
-                    reel.scrollLeft = reel.clientWidth * slides.indexOf(most); return [slides.indexOf(most), count(most)]; }""")
-                assert pieces >= 3, f"the outfit with the most pieces has {pieces}"
-                most = "#reel .slide[data-most]"
-                if not other.locator(f"{most} .look-pic").count():          # (drawn by itself once it is on screen)
-                    other.wait_for_selector(f"{most} .look-pic img", timeout=15000)
-                other.wait_for_selector(f"{most} .look-bar.wait", state="detached", timeout=15000)
-                five = """n => { const spots = document.querySelector('#reel .slide[data-most] .spots');
-                    spots.querySelectorAll('[data-copy]').forEach(copy => copy.remove());
-                    while (n && spots.children.length < n) { const copy = spots.lastElementChild.cloneNode(true); copy.dataset.copy = '1'; spots.append(copy); }
-                    spots.style.setProperty('--n', spots.children.length); return spots.children.length; }"""
-                for padded in (0, 5):
-                    count = other.evaluate(five, padded)
-                    assert count == max(pieces, padded), f"{count} photos where {max(pieces, padded)} were to be measured"
-                    for width, height in ((390, 664), (375, 553), (360, 640), (320, 568), (390, 844)):
-                        other.set_viewport_size({"width": width, "height": height})
-                        other.wait_for_timeout(200)
-                        seen, where = other.evaluate(measure), f"at {width} x {height} with {count} pieces"
-                        assert seen["stage"] >= 215, f"{where} the picture's box is {seen['stage']}px wide: too small for this check"
-                        assert abs(seen["picture"][0] - seen["stage"]) < 1 and abs(seen["picture"][1] - seen["stage"] * 1.5) < 1, \
-                            f"{where} the picture ({seen['picture']}) does not fill its box ({seen['stage']}px wide)"
-                        assert seen["pieces"] == pieces and seen["shown"] == seen["photos"] == count, f"{where} not one photo for each piece: {seen}"
-                        assert all(w >= 36 and h >= 36 for w, h in seen["sizes"]), f"{where} a piece's photo is under 36px: {seen['sizes']}"
-                        assert seen["inside"] and seen["from"] >= 0.78, \
-                            f"{where} the photos are not on the picture's right edge (from {seen['from']:.0%} of its width): {seen}"
-                        assert seen["top"] >= 51.5, f"{where} the first photo starts {seen['top']:.0f}px down: under a band of two lines"
-                        assert seen["column"] and not seen["crossed"], f"{where} the photos touch each other, or the words on the picture: {seen}"
-                        assert seen["seen"] and not seen["tips"], f"{where} a photo is out of sight, or a label lies over it: {seen}"
-                other.evaluate(five, 0)
-                other.set_viewport_size({"width": 390, "height": 664})
-                # A tap on a photo opens that piece (as a tap on its dot does).
-                photo = other.locator(f"{most} .spot").nth(1)
-                named = photo.get_attribute("aria-label").split(",")[0]
-                photo.tap()
-                other.wait_for_selector("dialog#piece[open] #piece-title")
-                assert other.inner_text("dialog#piece[open] #piece-title").strip() == named, \
-                    f"a tap on the photo of {named!r} opened {other.inner_text('dialog#piece[open] #piece-title')!r}"
-                other.keyboard.press("Escape")
-                other.wait_for_selector("dialog#piece[open]", state="detached")
-                # Over another of the outfit's pictures: none. (That picture is marked as the page marks it.)
-                gone = other.evaluate("""() => { const slide = document.querySelector('#reel .slide[data-most]'), pic = slide.querySelector('.look-pic');
-                    pic.classList.add('more'); const none = [...slide.querySelectorAll('.spot')].every(d => !d.getClientRects().length);
-                    pic.classList.remove('more'); return none; }""")
-                assert gone, "the photos lie over one of the outfit's other pictures"
-                # In a small box, and on a computer: dots.
-                for what, width, small in (("in a box 200px wide", 390, True), ("on a computer", 1280, False)):
-                    other.set_viewport_size({"width": width, "height": 860 if width > 760 else 664})
-                    if small:
-                        other.evaluate("() => document.querySelector('.looks').style.setProperty('--stage-w', '200px')")
-                    other.wait_for_timeout(200)
-                    dots = other.evaluate("""() => [...document.querySelectorAll('#reel .slide[data-most] .spot')].map(d => { const b = d.getBoundingClientRect();
-                        return [Math.round(b.width), Math.round(b.height), getComputedStyle(d.querySelector('.pic')).display]; })""")
-                    assert len(dots) == pieces and all(dot == [14, 14, "none"] for dot in dots), f"{what} the dots are not dots: {dots}"
-                    other.evaluate("() => document.querySelector('.looks').style.removeProperty('--stage-w')")
+                view.goto(base + "/signup", wait_until="networkidle")
+                view.fill("input[name=email]", who)
+                view.fill("input[name=password]", PASSWORD)
+                view.click("button:has-text('Create account')")
+                view.wait_for_url(base + "/welcome")
+                skip_the_welcome(view)
+                pieces = view.evaluate(mark)
+                assert pieces >= 4, f"the outfit with the most pieces has {pieces}: no layer over another to tap"
+                if not view.locator(f"{most} .look-pic").count():           # (drawn by itself once it is on screen)
+                    view.wait_for_selector(f"{most} .look-pic img", timeout=15000)
+                view.wait_for_selector(f"{most} .look-bar.wait", state="detached", timeout=15000)
+                view.wait_for_function("s => document.querySelector(s).complete", arg=f"{most} .look-pic img")
+                motion_ended(view)
+                for width, height in ((390, 664), (375, 553), (360, 640), (320, 568)):
+                    view.set_viewport_size({"width": width, "height": height})
+                    view.wait_for_timeout(250)
+                    seen, where = view.evaluate(state), f"at {width} x {height}"
+                    assert abs(seen["picture"][0] - seen["stage"]) < 1 and abs(seen["picture"][1] - seen["stage"] * 1.5) < 1, \
+                        f"{where} the picture ({seen['picture']}) does not fill its box ({seen['stage']}px wide)"
+                    assert all(abs(off) < 1 for off in seen["dots_box"]), f"{where} the dots' box is not the picture's: {seen['dots_box']}"
+                    assert len(seen["dots"]) == pieces and not seen["photos"] and all(dot == [14, 14, 1] for dot in seen["dots"]), \
+                        f"{where} there is not one small dot on each piece, always there, and nothing else on the man: {seen}"
+                    hint = seen["hint"]
+                    assert hint and hint["words"] == "Tap the clothes" and seen["hints"] >= 1, f"{where} the picture does not say that the clothes can be tapped: {seen}"
+                    assert hint["from"] >= 3.5 and hint["top"] >= 3.5 and hint["ends"] <= 0.405 and hint["foot"] <= 0.17, \
+                        f"{where} the hint is not in the white beside his head (it ends {hint['ends']:.0%} across, {hint['foot']:.0%} down): {hint}"
+                    assert not hint["crossed"] and hint["taps"] == "none", f"{where} the hint lies on a dot or on the picture's words, or takes a tap: {hint}"
+                view.set_viewport_size({"width": 390, "height": 664})
+                view.wait_for_timeout(250)
+                # With a mouse (the same customer at a computer, before any piece was opened): the dots are the way. A
+                # click on the trousers opens nothing, and nothing says it would: no hint, no hand for a pointer.
+                desk = browser.new_context(viewport={"width": 1280, "height": 860})
+                try:
+                    mouse = desk.new_page()
+                    mouse.goto(base + "/login", wait_until="networkidle")
+                    mouse.fill("input[name=email]", who)
+                    mouse.fill("input[name=password]", PASSWORD)
+                    mouse.click("button:has-text('Log in')")
+                    mouse.wait_for_load_state("networkidle")
+                    mouse.goto(base + "/outfits", wait_until="networkidle")
+                    assert mouse.evaluate(mark) == pieces, "at the computer the outfit with the most pieces is another one"
+                    mouse.wait_for_selector(f"{most} .look-pic img")
+                    mouse.wait_for_timeout(400)
+                    motion_ended(mouse)
+                    edge = mouse.locator(f"{most} .spots").bounding_box()
+                    mouse.mouse.click(edge["x"] + edge["width"] * 0.5, edge["y"] + edge["height"] * 0.75)
+                    mouse.wait_for_timeout(600)
+                    there = mouse.evaluate("""() => ({open: !!document.querySelector('dialog#piece[open]'),
+                        cursor: getComputedStyle(document.querySelector('#reel .slide[data-most] .look-pic img')).cursor,
+                        hints: document.querySelectorAll('.tap-hint').length,
+                        shown: [...document.querySelectorAll('.tap-hint')].filter(hint => hint.getClientRects().length).length})""")
+                    assert not there["open"] and not fetched, f"with a mouse a click on the trousers opened a piece: {there}, {fetched}"
+                    assert there["hints"] and not there["shown"] and there["cursor"] != "pointer", \
+                        f"with a mouse the picture says that it can be tapped: {there}"
+                finally:
+                    desk.close()
+                names, places, spots = seen["names"], seen["places"], _shipped_rules()["hotspots"]
+                outer = places[0] == spots["outer"][0]                              # a coat or jacket: its dot is on its panel
+                cover = names[1] if outer else names[0]                             # the layer that covers the chest
+                # What is worn under that layer has its own small place in the chest, and comes before it: under a
+                # jumper the shirt's collar, under a layer worn open the strip down the upper middle. (So near its dot
+                # the browser gives the tap to the dot itself, as it does with any link a finger lands beside: the
+                # piece opens either way, and only the ring, which is for a tap on the garment, is not asked for.)
+                layers = pieces - 2 - (1 if outer else 0)
+                assert layers >= 2, f"the outfit with the most pieces has one layer on the chest: {names}"
+                inner = ("on the shirt's collar, under the jumper", (57, 18.5)) if spots["collar"][1] in seen["rows"] \
+                    else ("on the strip between the panels of the layer worn open", (53, 22))
+                # Nothing beside him, and nothing on the words that lie on the picture.
+                for where, at in (("on his head", (50, 8)), ("on the white beside him", (8, 50)), ("on the white at his other side", (92, 40))):
+                    before = len(fetched)
+                    tap(*at)
+                    nothing_opened(where, before)
+                # (With the longest name an outfit has, the name lies over his left shoe: its right end is a place
+                # where a tap would open the shoes, if the name were not in the way.)
+                was_called = view.evaluate("""() => { const name = document.querySelector('#reel .slide[data-most] .about-head h2'), was = name.textContent;
+                    name.textContent = 'Everyday, smart casual'; return was; }""")
+                name = view.locator(f"{most} .about-head h2").bounding_box()
+                left, top, width, height = view.evaluate(state)["frame"]
+                feet = _shipped_rules()["taps"]["feet"][0]
+                at = (name["x"] + name["width"] - 4, name["y"] + name["height"] / 2)
+                assert feet[0] <= (at[0] - left) / width * 100 < feet[2] and feet[1] <= (at[1] - top) / height * 100 < feet[3], \
+                    f"the outfit's name ({name}) does not reach the shoes on this picture: the tap tries nothing"
+                before = len(fetched)
+                view.touchscreen.tap(*at)
+                nothing_opened("on the outfit's name", before)
+                view.evaluate("was => { document.querySelector('#reel .slide[data-most] .about-head h2').textContent = was; }", was_called)
+                assert view.evaluate(state)["hints"] >= 1, "the hint went before a piece was opened"
+                # The clothes: each tap opens the piece worn there, and that piece's dot shows its ring.
+                for where, at, named, ring in (("on the trousers", (50, 75), names[-2], True), ("on a shoe", (45, 93), names[-1], True),
+                                               ("on a sleeve", (33, 38), names[0], True), ("on the thigh", (45, 58), names[-2], True),
+                                               ("on the chest, beside its middle", (42, 36), cover, True),
+                                               ("on the other sleeve", (70, 30), names[0], True), (*inner, names[-3], False)):
+                    before = len(fetched)
+                    tap(*at)
+                    lit = [named]
+                    if ring:
+                        try:
+                            view.wait_for_function("() => document.querySelector('#reel .slide[data-most] .spot.lit')", timeout=1500)
+                        except Exception:
+                            raise AssertionError(f"a tap {where} marked no dot: {view.evaluate(state)['lit']}, {fetched[before:]}") from None
+                        lit = view.evaluate(state)["lit"]
+                    view.wait_for_selector(popup, timeout=5000)
+                    title = view.inner_text(popup).strip()
+                    assert title == named and lit == [named], f"a tap {where} opened {title!r} and marked {lit}, not {named!r} ({names})"
+                    assert len(fetched) == before + 1 and "on=man" in fetched[-1], f"a tap {where} asked for {fetched[before:]}"
+                    assert not view.evaluate(state)["hints"], f"after a piece was opened {where}, the picture still says 'Tap the clothes'"
+                    motion_ended(view)
+                    view.locator("dialog#piece .sheet-close").tap()
+                    view.wait_for_selector("dialog#piece[open]", state="detached")
+                    view.wait_for_timeout(950)                               # the ring has gone again
+                    motion_ended(view)
+                assert not view.evaluate(state)["lit"], "the ring stays on a dot after its piece was closed"
+                # From the innermost layer outwards: where one piece's place lies in another's (a T-shirt's strip in the
+                # chest of the blazer worn open over it), the piece worn underneath is opened. This outfit may have no
+                # layer worn open, so its innermost layer is told it has that strip, as the page says it of a T-shirt
+                # under a blazer; the tap is far from every dot, so it is the places that decide.
+                strip = _shipped_rules()["taps"]["strip"]
+                own = view.evaluate("""area => { const dots = document.querySelectorAll('#reel .slide[data-most] .spot'), dot = dots[dots.length - 3];
+                    const was = dot.dataset.area; dot.dataset.area = area; return was; }""", " ".join(",".join(str(v) for v in box) for box in strip))
+                at = (strip[0][2] - 1, strip[0][3] - 4)
+                before = len(fetched)
+                tap(*at)
+                view.wait_for_selector(popup, timeout=5000)
+                title, lit = view.inner_text(popup).strip(), view.evaluate(state)["lit"]
+                assert title == names[-3] and lit == [names[-3]] and len(fetched) == before + 1, \
+                    f"a tap at {at} on the strip of the layer worn underneath opened {title!r} and marked {lit}, not {names[-3]!r}"
+                motion_ended(view)
+                view.locator("dialog#piece .sheet-close").tap()
+                view.wait_for_selector("dialog#piece[open]", state="detached")
+                view.wait_for_timeout(950)
+                view.evaluate("""was => { const dots = document.querySelectorAll('#reel .slide[data-most] .spot'); dots[dots.length - 3].dataset.area = was; }""", own)
+                # A swipe that starts on the trousers: the next outfit, and nothing opened. (It starts where there is
+                # room for it on the screen, and moves the outfits as far as one that starts on the white beside him:
+                # where this browser lets no swipe by a made-up finger move them at all, that is all that can be seen.)
+                was, finger = view.evaluate(state)["moved"], context.new_cdp_session(view)
+
+                def swiped_from(x: float, y: float) -> float:
+                    """How far the outfits move with a sideways swipe that starts x % across and y % down the picture."""
+                    view.evaluate("x => { document.getElementById('reel').scrollLeft = x; }", was)
+                    view.wait_for_timeout(400)
+                    left, top, width, height = view.evaluate(state)["frame"]
+                    finger.send("Input.synthesizeScrollGesture", {
+                        "x": int(left + width * x / 100), "y": int(top + height * y / 100), "xDistance": -220, "yDistance": 0,
+                        "gestureSourceType": "touch", "speed": 800})
+                    view.wait_for_timeout(900)
+                    return view.evaluate(state)["moved"] - was
+
+                before = len(fetched)
+                beside_him, on_him = swiped_from(92, 40), swiped_from(66, 75)
+                seen = view.evaluate(state)
+                assert not seen["open"] and len(fetched) == before, f"a swipe over the trousers opened a piece: {fetched[before:]}"
+                assert on_him >= 300 or beside_him < 300, \
+                    f"a swipe that starts on the trousers moves the outfits {on_him:.0f}px, one that starts on the white beside him {beside_him:.0f}px"
+                view.evaluate("x => { document.getElementById('reel').scrollLeft = x; }", was)
+                view.wait_for_timeout(400)
+                # Over another of the outfit's pictures (marked as the page marks it): no dots, so nothing to tap.
+                view.evaluate("() => document.querySelector('#reel .slide[data-most] .look-pic').classList.add('more')")
+                before = len(fetched)
+                tap(50, 75)
+                nothing_opened("on the trousers in another of the outfit's pictures", before)
+                view.evaluate("() => document.querySelector('#reel .slide[data-most] .look-pic').classList.remove('more')")
+                # The hint has done its work: not on the next page either.
+                sig = re.search(r"at=([^&]+)", view.locator(f"{most} .spot").first.get_attribute("hx-get")).group(1)
+                view.reload(wait_until="networkidle")
+                assert not view.locator(".tap-hint").count(), "after a piece was opened from a picture, the next page says 'Tap the clothes' again"
+                # An outfit he has added has "See it move" on its picture: its clothes are tapped all the same.
+                assert view.evaluate(mark) == pieces
+                view.wait_for_timeout(600)
+                with view.expect_navigation():
+                    view.locator("#dock .btn.yes").tap()
+                view.wait_for_load_state("networkidle")
+                view.goto(base + f"/outfits?at={sig}", wait_until="networkidle")
+                view.wait_for_selector(f"{first} .look-pic img")
+                view.evaluate("s => { document.querySelector(s).dataset.most = '1'; }", first)
+                motion_ended(view)
+                assert view.locator(f"{most} .vid-pill").is_visible() and view.evaluate(state)["names"] == names, \
+                    f"the outfit he added is not first, with 'See it move' on its picture: {view.evaluate(state)['names']}"
+                for where, at, named in (("on the trousers of an outfit he added", (50, 75), names[-2]),
+                                         ("on a sleeve of an outfit he added, under 'See it move'", (70, 30), names[0])):
+                    before = len(fetched)
+                    tap(*at)
+                    view.wait_for_selector(popup, timeout=5000)
+                    title = view.inner_text(popup).strip()
+                    assert title == named and len(fetched) == before + 1, f"a tap {where} opened {title!r}, not {named!r}"
+                    motion_ended(view)
+                    view.locator("dialog#piece .sheet-close").tap()
+                    view.wait_for_selector("dialog#piece[open]", state="detached")
+                    view.wait_for_timeout(950)
             finally:
+                view.remove_listener("request", a_pop_up)
                 context.close()
-            context, other = logged_in_on(browser, viewport={"width": 390, "height": 664})      # a mouse, no touch screen
-            try:
-                other.goto(base + "/outfits", wait_until="networkidle")
-                other.wait_for_selector(f"{first} .look-pic img")
-                seen = other.evaluate("""s => { const box = el => el.getBoundingClientRect(), slide = document.querySelector(s);
-                    const next = document.querySelector('.reel-nav.next'), arrow = next && next.getClientRects().length ? box(next) : null;
-                    const dots = [...slide.querySelectorAll('.spot')];
-                    return {hover: matchMedia('(hover: hover)').matches, arrow: !!arrow,
-                            dots: dots.map(d => [Math.round(box(d).width), Math.round(box(d).height), getComputedStyle(d.querySelector('.pic')).display]),
-                            under: arrow ? dots.filter(d => { const b = box(d); return b.left < arrow.right && arrow.left < b.right && b.top < arrow.bottom && arrow.top < b.bottom; }).length : 0}; }""", first)
-                assert seen["hover"] and seen["arrow"], f"a narrow window with a mouse: no pointer, or no arrow to the next outfit: {seen}"
-                assert seen["dots"] and all(dot == [14, 14, "none"] for dot in seen["dots"]), \
-                    f"in a narrow window with a mouse the dots are not dots: {seen}"
-            finally:
-                context.close()
+                delete_a_steps_customer(who)
 
         def full_size_is_larger_and_labelled():
             # "Full size" under an outfit's picture opens a page of Stilsmith's own, in the same tab (review N13): the
@@ -7321,7 +7460,7 @@ def run(base: str) -> None:
                  ("new colours rebuild the plan, keeping the swap", new_colours_rebuild_the_plan),
                  ("the outfit on a phone's first screen", the_outfit_on_a_phones_first_screen),
                  ("an outfit's tiles say their price whole", tile_captions_whole),
-                 ("on a phone the pieces' photos stand down the picture's side", the_pieces_down_the_side),
+                 ("on a phone a tap on the man opens the piece he tapped", a_tap_on_the_man),
                  ("motion: quick, never in the way, still if asked", motion_quick_and_still),
                  ("the budget bar never hides what has focus", budget_bar_never_hides_the_focus),
                  ("a piece's page by keyboard, links answered there", a_pieces_page_by_keyboard),

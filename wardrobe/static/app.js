@@ -324,8 +324,12 @@ if (reel) {
   //     again with a touch or a click elsewhere, or once the mouse is moved over the outfits. On a phone the dots
   //     are always there, and none of this happens.
   let unseen = null;       // the dot under a touch that could not be seen: the click that follows opens nothing
+  let finger = false;      // the last press was a finger's (6f)
+  let broughtOut = false;  // … and all it did was bring the dots out: the click that follows opens nothing (6f)
   document.addEventListener('pointerdown', (e) => {
     unseen = null;
+    finger = e.pointerType === 'touch';
+    broughtOut = false;
     const stage = e.target instanceof Element && e.target.closest('#reel .stage');
     const slide = stage && stage.closest('[data-slide]');
     looks.querySelectorAll('.slide.touched').forEach((one) => {
@@ -336,6 +340,7 @@ if (reel) {
     if (!dot || !visible(dot) || Number(getComputedStyle(dot).opacity) >= 0.5) return;     // no dots, or in sight
     slide.classList.add('touched');
     unseen = e.target.closest('.spot');
+    broughtOut = true;
   }, true);
   document.addEventListener('click', (e) => {
     const dot = unseen;
@@ -346,6 +351,54 @@ if (reel) {
   }, true);
   looks.addEventListener('pointerover', (e) => {
     if (e.pointerType === 'mouse') looks.querySelectorAll('.slide.touched').forEach((one) => one.classList.remove('touched'));
+  });
+
+  // 6f. On a touch screen the clothes on the man can be tapped: nobody has to hit a dot. A tap on the front picture
+  //     opens the piece that is worn where it landed, as a tap on that piece's dot would (it is the dot that is
+  //     pressed, so everything else is as before: the pop-up, the dot's ring while it is fetched). The page says
+  //     on each dot where its piece is, in boxes of % of the picture (data-area: outfits.html, from config/looks.toml
+  //     [taps]): the legs, the feet, the sleeves and outer panels, the chest, and inside the chest what shows of a
+  //     layer worn under another (a shirt's collar, the strip between a blazer's panels). The dots are in the
+  //     order the pieces are worn, outermost first, so the piece is looked for from the last dot back: what is
+  //     worn underneath comes before what is worn over it. A tap anywhere else on the picture (his head, the white
+  //     around him, the words on its edges) opens nothing, and neither does one on another of the outfit's
+  //     pictures or on a video, where there are no dots. A swipe is no tap. Only a finger: with a mouse the dots
+  //     are the way, as before. Saved outfits have none of this (their dots lead to the stores' pages).
+  //     The listener is on the outfits' own box, not on the page: iOS sends a tap on a picture only that far.
+  const boxes = (said) => (said || '').split(' ').filter(Boolean).map((box) => box.split(',').map(Number));
+  const inBox = (x, y, [left, top, right, bottom]) => x >= left && x < right && y >= top && y < bottom;
+  const wornAt = (slide, clientX, clientY) => {
+    const frame = slide.querySelector('.spots');
+    if (!frame || !visible(frame)) return null;                    // no picture, another of its pictures, a video
+    const edge = frame.getBoundingClientRect();
+    const x = (clientX - edge.left) / edge.width * 100;
+    const y = (clientY - edge.top) / edge.height * 100;
+    const dots = [...frame.querySelectorAll('.spot[hx-target="#piece-body"]')].filter(visible);
+    return dots.reverse().find((dot) => boxes(dot.dataset.area).some((box) => inBox(x, y, box))) || null;
+  };
+  looks.addEventListener('click', (e) => {
+    if (!finger || broughtOut || e.defaultPrevented || !(e.target instanceof Element)) return;
+    const picture = e.target.closest('#reel .stage .look-pic');
+    if (!picture || e.target.closest('a, button, input, label, video, .band')) return;
+    const slide = picture.closest('[data-slide]');
+    const under = (el) => {
+      const edge = el.getBoundingClientRect();
+      return e.clientX >= edge.left && e.clientX <= edge.right && e.clientY >= edge.top && e.clientY <= edge.bottom;
+    };
+    // (The outfit's name and price and the label 'AI picture' lie on the picture and let a tap through: not a tap on him.)
+    if ([...slide.querySelectorAll('.about-head h2, .about-head .board-cost, .look-pic .ai-chip')].some(under)) return;
+    const dot = wornAt(slide, e.clientX, e.clientY);
+    if (!dot) return;
+    dot.classList.add('lit');
+    setTimeout(() => dot.classList.remove('lit'), 900);
+    dot.click();
+  });
+  // The hint "Tap the clothes" has done its work once a piece was opened from a picture (the server notes it as
+  // that pop-up is asked for, so the hint is not on the next page either: app.outfits_piece).
+  looks.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('.spot[hx-target="#piece-body"]')) {
+      looks.querySelectorAll('.tap-hint').forEach((hint) => hint.remove());
+    }
   });
 
   // 7. AI pictures: an outfit that stays on screen for a moment has its picture drawn,

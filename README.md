@@ -323,9 +323,12 @@ product page before relying on a "between sizes" note.
 
 With a key from an image service, the Outfits page shows each outfit worn by a
 model instead of as separate product photos, with a dot on every piece that
-opens the same pop-up. On a phone each dot is the piece's own photo instead,
-in a column down the picture's right edge, so the real garment stands beside
-the drawn one.
+opens the same pop-up. On a touch screen the clothes themselves can be tapped:
+a tap on the trousers, the shoes, a sleeve or the chest opens the piece worn
+there (the places are in `config/looks.toml`, `[taps]`, beside the dots': they
+are fixed, like the dots, because every front picture has the same pose).
+Until someone has opened a piece from a picture once, it says "Tap the
+clothes".
 
 What happens: for each outfit the app sends a written description (the model,
 each piece's garment type, colour, fabric, cut and the store's product text) to
