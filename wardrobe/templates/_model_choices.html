@@ -1,0 +1,30 @@
+{# The model's menu (person.GROUPS): who wears his outfits in the AI pictures. On Profile's My model tab, and in the
+   welcome a new customer gets (welcome.html, `in_welcome`: there is no Sizes tab to link to and no drawn figure). The
+   choices, then what they do, then what leaves this site with each picture: the three stay together wherever the
+   menu is shown. #}
+{% set in_welcome = in_welcome if in_welcome is defined else false %}
+{# In the welcome the question comes first, in one line: the page is a question to answer, with nothing beside it. #}
+{% if in_welcome %}
+<p class="muted">Choose who wears your outfits in the AI pictures. Whatever you leave on “Any” is up to the AI; with everything on “Any” it is our standard model, a man of average build.</p>
+{% endif %}
+{% for group, entry in groups.items() %}
+<fieldset class="pick">
+  <legend>{{ entry[0] }}</legend>
+  <label><input type="radio" name="{{ group }}" value=""{% if group not in model %} checked{% endif %}><span>Any</span></label>
+  {% for o in entry[1] %}
+  <label><input type="radio" name="{{ group }}" value="{{ o.key }}"{% if model.get(group) == o.key %} checked{% endif %}><span>{% if o.swatch %}<i style="background:{{ o.swatch }}"></i>{% endif %}{{ o.label }}</span></label>
+  {% endfor %}
+</fieldset>
+{% endfor %}
+{# person.describe: with every group on "Any" the pictures show the standard model (looks.toml, text.model); a
+   group left on "Any" beside chosen ones is not described at all, so there the AI decides. The choices come
+   first, so that on a phone they are under the figure they change. #}
+{% if not in_welcome %}
+<p class="muted">Choose who wears your outfits in the AI pictures. His height and build follow your own height, weight, chest and waist (<a href="#sizes">Sizes</a>) unless you choose them here. {% if own_body %}Whatever else is still on “Any” is up to the AI.{% else %}Until you enter those, and with everything on “Any”, it is our standard model: a man of average build. Once you choose something, whatever is still on “Any” is up to the AI.{% endif %}</p>
+{% endif %}
+<details class="sent"><summary>What is sent to {{ drawn_by }} with each picture</summary>
+<p class="muted small">Described to the AI as: “{{ model_words }}”. Each picture is drawn afresh, so the face differs a little from one outfit to the next; with your own photo it stays you.{% if not in_welcome %} With height on “Any”, the figure in the middle is as tall as you (Sizes).{% endif %}</p>
+{# What leaves this site, said where the body is set (looks.py, person.body_words). `drawn_by` is the service
+   in use: Google, or OpenAI. #}
+<p class="muted small" data-body-sent>These words go to {{ drawn_by }} with each picture, together with the outfit's pieces. Your height, weight, chest and waist are sent only as words like these about your body, never as numbers; your name, email address and clothing sizes are not sent. <a href="{{ url_for('legal_page', name='privacy') }}">Privacy policy</a></p>
+</details>

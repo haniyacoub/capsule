@@ -4,6 +4,7 @@ No test talks to Google: the text model is a stand-in (mockchat.answer, or a can
 one thing that could open a connection (imagegen's opener) is replaced by one that fails the test
 if it is used, except where a test hands it a canned answer of its own.
 """
+import copy
 import html
 import io
 import json
@@ -14,7 +15,8 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from wardrobe import config, db, imagegen, mockchat, outfits, paths, programmes, selection, settings, style, stylechat
+from wardrobe import config, db, imagegen, looks, mockchat, outfits, paths, person, programmes, selection, settings
+from wardrobe import style, stylechat
 from wardrobe import profile as profile_mod
 from wardrobe import yes
 from wardrobe.__main__ import main
@@ -1612,51 +1614,70 @@ class Untrusted(NoNetwork, AppCase):
 
 
 class FromTheWelcome(NoNetwork, ProductionCase):
-    """The welcome a new customer gets (three short steps, test_yes.py) offers the style chat under its last step,
-    "What you dress for", where the chat is on: "Or describe your style in your own words". It ends the welcome as
-    "Show me outfits" does and opens Profile at the chat."""
+    """The welcome a new customer gets (a few short questions, one a page: test_yes.py, test_welcome.py) offers the
+    style chat on its last page, where the chat is on: "Or describe your style in your own words". It ends the welcome
+    as "Show me outfits" does and opens Profile at the chat. (The chat needs the key for the text model, and that key
+    switches the AI pictures on too: so where the chat is on, the welcome has seven questions, the last his photo.)"""
 
     OR = "Or describe your style in your own words"
     PASSWORD = "correct horse battery staple"
+    LAST = "/welcome/7"
 
     def lands_after_logging_in(self, email: str) -> str:
         client = self.app.test_client()
         return self.post(client, "/login", email=email, password=self.PASSWORD).headers["Location"]
 
+    def no_photos(self):
+        """Customers may not upload a photo (config/looks.toml, pictures.photos): the model is the last question."""
+        rules = copy.deepcopy(looks.load_rules())
+        rules["pictures"]["photos"] = False
+        return mock.patch.object(looks, "load_rules", lambda: rules)
+
     def test_the_last_step_offers_the_chat_only_where_the_chat_is_on(self):
         self.chat_on()
         ada = self.member("ada@example.com", self.PASSWORD)
-        for url in ("/welcome", "/welcome/2"):
+        for url in ("/welcome", "/welcome/2", "/welcome/3", "/welcome/4", "/welcome/5", "/welcome/6"):
             self.assertNotIn(self.OR, ada.get(url).get_data(as_text=True), url)
-        page = ada.get("/welcome/3").get_data(as_text=True)
+        page = ada.get(self.LAST).get_data(as_text=True)
         self.assertEqual(page.count(self.OR), 1)
-        # It is a button of the step's own form (what he ticked goes with it), after "Show me outfits" and "Skip":
-        # Enter in the form still means "Show me outfits".
-        form = page.split('action="/welcome/3"', 1)[1].split("</form>", 1)[0]
-        self.assertIn(f'<button class="quiet" name="then" value="style">{self.OR}</button>', form)
-        self.assertLess(form.index("Show me outfits"), form.index(self.OR))
-        self.assertLess(form.index(">Skip</button>"), form.index(self.OR))
+        # His photo has a form of its own; the chat is a button of the form that leads on without one, after that
+        # form's own button (which stands over it).
+        form = page.split('<form class="form" id="without-photo" method="post" action="/welcome/7">', 1)[1].split("</form>", 1)[0]
+        self.assertIn(f'<button class="quiet" name="then" value="style" formnovalidate>{self.OR}</button>', form)
+        self.assertLess(page.index("Show me outfits without a photo"), page.index(self.OR))
+        self.assertIn('form="without-photo">Show me outfits without a photo</button>', page)
         self.assertNotIn("€", words(page), "still no price in the welcome")
+        # Where a question with boxes to tick is the last (no photos for customers: the model), it is a button of
+        # that page's form (what he ticked goes with it), after "Show me outfits" and "Skip": Enter in the form
+        # still means "Show me outfits".
+        with self.no_photos():
+            self.assertEqual(ada.get(self.LAST).status_code, 404)
+            page = ada.get("/welcome/6").get_data(as_text=True)
+            form = page.split('<form class="form" method="post" action="/welcome/6"', 1)[1].split("</form>", 1)[0]
+            self.assertIn(f'<button class="quiet" name="then" value="style">{self.OR}</button>', form)
+            self.assertLess(form.index("Show me outfits"), form.index(self.OR))
+            self.assertLess(form.index(">Skip</button>"), form.index(self.OR))
         with mock.patch.object(settings, "GEMINI_API_KEY", ""):         # no key: no chat, and no way offered to it
             self.assertFalse(stylechat.available())
-            self.assertNotIn(self.OR, ada.get("/welcome/3").get_data(as_text=True))
-            self.assertNotIn('name="then"', ada.get("/welcome/3").get_data(as_text=True))
+            last = ada.get("/welcome/5").get_data(as_text=True)         # (and no pictures: five questions)
+            self.assertIn("Show me outfits", last)
+            self.assertNotIn(self.OR, last)
+            self.assertNotIn('name="then"', last)
         self.with_chat_rules(on=False)                                  # switched off, with the key: the same
         self.assertFalse(stylechat.available())
-        self.assertNotIn(self.OR, ada.get("/welcome/3").get_data(as_text=True))
-        self.assertNotIn('name="then"', ada.get("/welcome/3").get_data(as_text=True))
-        gone = self.post(ada, "/welcome/3", use="everyday", then="style")
+        self.assertNotIn(self.OR, ada.get(self.LAST).get_data(as_text=True))
+        self.assertNotIn('name="then" value="style"', ada.get(self.LAST).get_data(as_text=True))
+        gone = self.post(ada, self.LAST, then="style")
         self.assertEqual(gone.headers["Location"], "/outfits", "never a Profile without the chat it promised")
 
     def test_it_ends_the_welcome_saves_what_he_ticked_and_opens_the_chat_on_profile(self):
         self.chat_on()
         ada = self.member("ada@example.com", self.PASSWORD)
         self.assertEqual(self.lands_after_logging_in("ada@example.com"), "/welcome", "he is not through it yet")
-        gone = self.post(ada, "/welcome/3", use="office", then="style")
+        gone = self.post(ada, self.LAST, then="style")
         self.assertEqual((gone.status_code, gone.headers["Location"]), (302, "/profile#style"))
         with db.as_user(self.user_id("ada@example.com")):
-            self.assertEqual(db.get_setting("welcome"), "done")
-            self.assertEqual((profile_mod.load()["use"], profile_mod.answered()), (["office"], {"use"}))
+            self.assertEqual((db.get_setting("welcome"), profile_mod.answered()), ("done", set()))
         page = ada.get("/profile").get_data(as_text=True)
         self.assertIn('<div id="style"></div>', page, "the place the address leads to")
         chat = page.split('<div id="style"></div>', 1)[1]
@@ -1664,26 +1685,30 @@ class FromTheWelcome(NoNetwork, ProductionCase):
         self.assertIn('action="/profile/style/say"', chat)
         # The welcome is over: logging in opens the outfits, as after "Show me outfits".
         self.assertEqual(self.lands_after_logging_in("ada@example.com"), "/outfits")
-        # Nothing ticked: nothing is answered for him, and he is at the chat all the same.
+        # From a last question with boxes to tick (the model, where customers may not upload a photo): what he ticked
+        # is saved, and he is at the chat all the same.
         bob = self.member("bob@example.com", self.PASSWORD)
-        gone = self.post(bob, "/welcome/3", then="style")
+        with self.no_photos():
+            gone = self.post(bob, "/welcome/6", build="slim", beard="full", then="style")
         self.assertEqual(gone.headers["Location"], "/profile#style")
         with db.as_user(self.user_id("bob@example.com")):
-            self.assertEqual((db.get_setting("welcome"), profile_mod.answered()), ("done", set()))
+            self.assertEqual(db.get_setting("welcome"), "done")
+            self.assertEqual(person.load(), {"build": "slim", "beard": "full"})
 
     def test_where_the_chat_is_off_the_same_request_shows_the_outfits(self):
         # A page opened while the chat was on, sent after it was switched off: the welcome ends with the outfits,
         # never on a Profile without the chat it promised.
         self.chat_on()
         ada = self.member("ada@example.com", self.PASSWORD)
-        with mock.patch.object(settings, "GEMINI_API_KEY", ""):
-            gone = self.post(ada, "/welcome/3", use="everyday", then="style")
+        with mock.patch.object(settings, "GEMINI_API_KEY", ""):     # (without the key, five questions: no pictures)
+            gone = self.post(ada, "/welcome/5", then="style")
         self.assertEqual(gone.headers["Location"], "/outfits")
         with db.as_user(self.user_id("ada@example.com")):
             self.assertEqual(db.get_setting("welcome"), "done")
-        # … and only the last step leads there: an earlier one goes on to the next step.
+        # … and only the last page leads there: an earlier one goes on to the next.
         bob = self.member("bob@example.com", self.PASSWORD)
         self.assertEqual(self.post(bob, "/welcome/2", then="style").headers["Location"], "/welcome/3")
+        self.assertEqual(self.post(bob, "/welcome/6", then="style").headers["Location"], "/welcome/7")
 
 
 class Limits(NoNetwork, ProductionCase):

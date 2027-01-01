@@ -2157,19 +2157,48 @@ main > .said.in-sight { position: sticky; top: var(--s-2); z-index: 38; box-shad
 /* Said once to someone who was a customer before (_news.html). */
 /* What he has not answered yet, said on Profile where it is asked. */
 .not-given { margin: 0 0 var(--s-2); }
-/* The welcome: three short steps on a page of their own. */
+/* The welcome: a few short questions, each on a page of its own (welcome.html). Over the question: which of them it
+   is, with "Skip all" at the other end of that line (44px to tap), and a thin line that is as long as he has come. */
 .welcome { max-width: 560px; margin: var(--s-5) auto 0; }
-.welcome-step { font-size: var(--t-xs); line-height: var(--lh-xs); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 var(--s-1); }
+.welcome-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 44px; margin-top: calc(-1 * var(--s-2)); }
+.welcome-step { font-size: var(--t-xs); line-height: var(--lh-xs); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.welcome-top .quiet { padding-right: 0; }
+.welcome-bar { height: 2px; margin: 0 0 var(--s-4); background: var(--line); }
+.welcome-bar i { display: block; height: 100%; background: var(--ink); }
+/* His stores: side by side where two fit, so that a long list is a short page. */
+.welcome-stores { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-4); }
+.welcome-stores .store-row { overflow-wrap: anywhere; }
+.welcome-stores .store-row + .store-row { border-top: 0; }
+.welcome-stores .store-said { grid-column: 1 / -1; }
+/* The model's menu: a little air between its questions; and the way on without a photo, under the photo's own form
+   (a line between the two on a computer; on a phone it is the bar at the foot of the screen). */
+.welcome .pick + .pick { margin-top: var(--s-2); }
+.welcome .pick + p { margin-top: var(--s-3); }
+.welcome-without { margin-top: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .welcome .form { max-width: none; }
-.welcome-go { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-2); }
+.welcome-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); margin-top: var(--s-2); }
+/* What an account that was made for him agrees to by going on: in the bar, over its buttons, on a line of its own. */
+.welcome-go > p { flex: 0 0 100%; margin: 0; }
+/* On a phone "Continue" and "Skip" stay in reach at the foot of the screen while a longer question (the colours, the
+   stores, the model) scrolls under them. */
+@media (max-width: 640px) {
+  .welcome .form > .welcome-go, .welcome > .welcome-go { position: sticky; bottom: 0; z-index: 1; margin: var(--s-2) -14px 0; padding: var(--s-2) 14px calc(var(--s-2) + env(safe-area-inset-bottom)); background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
+  .welcome > .welcome-go { border-top: 0; }     /* (the bar's own line is enough) */
+}
 /* "Or describe your style in your own words", under the last step where the style chat is on: a plain line that
    reads as a link, 44px to tap, starting at the card's edge like the button above it. */
 .welcome-or { margin: var(--s-2) 0 0; }
 .welcome-or .quiet { padding: 0; text-align: left; }
-.pick-colours { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--s-1) var(--s-2); }
-.pick-colour { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; cursor: pointer; }
-.pick-colour input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--ink); }
-.pick-colour i { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--field); }
+/* The colours he likes: each a dot to tap with its name under it, five in a row on a phone, so that all of them and
+   the button are about one screen. The box to tick is there for the keyboard and a screen reader, unseen, over the
+   whole of its colour; a colour he ticked has a ring, and its name is in ink and underlined (as .pick). */
+.pick-colours { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: var(--s-2) var(--s-1); }
+.pick-colour { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 72px; padding-top: 4px; text-align: center; font-size: var(--t-xs); line-height: var(--lh-xs); color: var(--muted); cursor: pointer; }
+.pick-colour input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pick-colour i { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--field); }
+.pick-colour input:checked + i { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pick-colour input:checked ~ span { color: var(--ink); text-decoration: var(--on-line); text-underline-offset: var(--on-gap); }
+.pick-colour input:focus-visible + i { outline: 2px solid var(--ink); outline-offset: 5px; }
 .welcome-use { margin: var(--s-1) 0; }
 /* What he dresses for (Profile, and the welcome's last step): a box to tick for each kind of wardrobe, any number of
    them, side by side where they fit, each 44px tall to tap. */

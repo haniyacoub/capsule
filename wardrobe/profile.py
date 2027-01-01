@@ -80,8 +80,9 @@ def _enough(keys: list[str]) -> bool:
     return bool(keys) and (not stocked or any(key in stocked for key in keys))
 
 
-def _stores_from(form, current: dict) -> tuple[list[str], str | None]:
-    """The stores he left out, from the Stores tab's ticks, and a note when he unticked them all. A form without the
+def stores_sent(form, current: dict) -> tuple[list[str], str | None]:
+    """The stores he left out, from the ticks of Profile's Stores tab (and of the welcome's question about his
+    stores, app.welcome), and a note when he unticked them all. A form without the
     Stores tab (`stores_shown`) leaves them as they were. A store that is not offered just now stays left out, should
     it be offered again."""
     kept = list(current.get("stores_off") or [])
@@ -236,7 +237,7 @@ def from_form(form, current: dict) -> tuple[dict, list[str]]:
     except ValueError:
         shoe_ok = False
 
-    stores_off, stores_note = _stores_from(form, current)
+    stores_off, stores_note = stores_sent(form, current)
     if stores_note:
         notes.append(stores_note)
     # What he dresses for: the kinds he ticked. None ticked keeps what he had: a plan is always for something. Said

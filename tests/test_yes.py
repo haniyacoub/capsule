@@ -13,7 +13,7 @@ import sqlite3
 from contextlib import closing
 from unittest import mock
 
-from wardrobe import db, export, outfits, paths, selection, yes
+from wardrobe import db, export, outfits, paths, programmes, selection, shared, yes
 from wardrobe import profile as profile_mod
 from wardrobe.app import eur
 
@@ -1629,9 +1629,11 @@ class WhoWasACustomerBefore(YesCase):
 
 
 class TheWelcome(ProductionCase):
-    """Three short steps after signing up, each of which he may skip: what he answers is saved to his profile, what
-    he skips stays unanswered. (That it opens after signing up, and what the pages say of what he skipped:
-    test_production.py, StartsWithAWelcome.)"""
+    """A few short questions after signing up, one a page, each of which he may skip: what he answers is saved to his
+    profile, what he skips stays unanswered. Here, where AI pictures are off, five of them: his sizes (1), what he
+    dresses for (2), his colours (3), his budget (4) and his stores (5). (That it opens after signing up, and what the
+    pages say of what he skipped: test_production.py, StartsWithAWelcome. What he dresses for with its styles, his
+    stores, "Skip all" and who wears his outfits: test_welcome.py.)"""
 
     def profile(self, email="ada@example.com") -> dict:
         with db.as_user(self.user_id(email)):
@@ -1674,12 +1676,15 @@ class TheWelcome(ProductionCase):
     def test_colours_and_budget_are_saved_and_the_plan_follows_the_colours(self):
         ada = self.member("ada@example.com")
         self.assertEqual(self.answered(), set())
-        page = ada.get("/welcome/2").data.decode()
-        self.assertNotIn("checked", page, "no colour is ticked for him")
+        self.assertNotIn("checked", ada.get("/welcome/3").data.decode(), "no colour is ticked for him")
+        page = ada.get("/welcome/4").data.decode()
+        self.assertNotIn("checked", page, "no budget is chosen for him")
         self.assertNotIn('value="1500"', page, "no budget is filled in for him")
-        token = self.token(ada)
-        onwards = ada.post("/welcome/2", data={"csrf_token": token, "liked": ["black", "white"], "budget": "800"})
-        self.assertEqual(onwards.headers["Location"], "/welcome/3")
+        onwards = ada.post("/welcome/3", data={"csrf_token": self.token(ada), "liked": ["black", "white"]})
+        self.assertEqual(onwards.headers["Location"], "/welcome/4")
+        self.assertEqual(self.answered(), {"colours"})
+        onwards = ada.post("/welcome/4", data={"csrf_token": self.token(ada), "budget": "800"})
+        self.assertEqual(onwards.headers["Location"], "/welcome/5")
         mine = self.profile()
         self.assertEqual((mine["liked"], mine["budget"]), (["black", "white"], 800))
         self.assertEqual(self.answered(), {"colours", "budget"})
@@ -1692,11 +1697,11 @@ class TheWelcome(ProductionCase):
         # (It was taken as a budget of 0 €: the bar read "of 0 €" and every outfit warned.)
         ada = self.member("ada@example.com")
         for typed in ("0", "0.4", "-20", "lots"):
-            onwards = ada.post("/welcome/2", data={"csrf_token": self.token(ada), "budget": typed})
-            self.assertEqual(onwards.headers["Location"], "/welcome/3")
+            onwards = ada.post("/welcome/4", data={"csrf_token": self.token(ada), "budget": typed})
+            self.assertEqual(onwards.headers["Location"], "/welcome/5")
             self.assertEqual(self.answered(), set(), typed)
             self.assertIn("A budget has to be more than 0 €, so what you typed was not saved as your budget.",
-                          read(ada.get("/welcome/3").data.decode()), typed)
+                          read(ada.get("/welcome/5").data.decode()), typed)
         with db.as_user(self.user_id("ada@example.com")):
             self.assertFalse(selection.build().budget_known)
         page = ada.get("/outfits").data.decode()
@@ -1734,20 +1739,29 @@ class TheWelcome(ProductionCase):
         again = self.post(ada, "/profile", **form, budget="")
         self.assertNotIn("Budget cleared", read(ada.get(again.headers["Location"]).data.decode()))
 
-    def test_what_he_dresses_for_is_saved_and_then_come_the_outfits(self):
+    def test_what_he_dresses_for_is_saved_and_after_the_last_question_come_the_outfits(self):
         ada = self.member("ada@example.com")
-        done = self.post(ada, "/welcome/3", use="office")
-        self.assertEqual(done.headers["Location"], "/outfits")
+        onwards = self.post(ada, "/welcome/2", use="office")
+        self.assertEqual(onwards.headers["Location"], "/welcome/3")
         self.assertEqual(self.profile()["use"], ["office"])      # the kinds he ticked
         self.assertEqual(self.answered(), {"use"})
         with db.as_user(self.user_id("ada@example.com")):
+            self.assertEqual(db.get_setting("welcome"), "new", "not over yet")
+        done = self.post(ada, "/welcome/5", stores_shown="1", stores=list(self.offered()))
+        self.assertEqual(done.headers["Location"], "/outfits")
+        with db.as_user(self.user_id("ada@example.com")):
             self.assertEqual(db.get_setting("welcome"), "done")
+
+    def offered(self) -> list[str]:
+        """The stores the welcome's last question shows him: those with products."""
+        return [key for key in programmes.offered() if key in shared.stocked()]
 
     def test_skipping_everything_answers_nothing(self):
         ada = self.member("ada@example.com")
         before = self.profile()
-        for url in ("/welcome", "/welcome/2", "/welcome/3"):
-            self.post(ada, url, skip="1", top_size="L", liked="black", budget="100", use="office")
+        for url in ("/welcome", "/welcome/2", "/welcome/3", "/welcome/4", "/welcome/5"):
+            self.post(ada, url, skip="1", top_size="L", liked="black", budget="100", use="office", styles="minimal",
+                      styles_shown="1", stores_shown="1", stores="cos")
         self.assertEqual(self.profile(), before)
         self.assertEqual(self.answered(), set())
         with db.as_user(self.user_id("ada@example.com")):
@@ -1755,23 +1769,23 @@ class TheWelcome(ProductionCase):
             self.assertFalse(selection.build().budget_known)
         # "Continue" with nothing filled in answers nothing either.
         bob = self.member("bob@example.com")
-        self.post(bob, "/welcome")
-        self.post(bob, "/welcome/2")
-        self.post(bob, "/welcome/3")
+        for url in ("/welcome", "/welcome/2", "/welcome/3", "/welcome/4"):
+            self.post(bob, url)
         self.assertEqual(self.answered("bob@example.com"), set())
 
     def test_the_welcome_shows_no_total_and_needs_the_pages_token_and_an_account(self):
         ada = self.member("ada@example.com")
-        for url in ("/welcome", "/welcome/2", "/welcome/3"):
+        for url in ("/welcome", "/welcome/2", "/welcome/3", "/welcome/4", "/welcome/5"):
             page = ada.get(url).data.decode()
             self.assertNotIn('id="summary"', page, url)
             # No price and no total: the only amounts are the budgets he may choose (and where a kind joins).
             choices = re.search(r'<fieldset class="budget-pick".*?</fieldset>', page, re.S)
-            self.assertEqual(bool(choices), url == "/welcome/2", url)
+            self.assertEqual(bool(choices), url == "/welcome/4", url)
             self.assertNotIn("€", read(page.replace(choices.group(0), "") if choices else page), url)
             self.assertIn(">Skip</button>", page, url)
-        self.assertEqual(ada.get("/welcome/4").status_code, 404)
-        self.assertEqual(ada.post("/welcome/3", data={"use": "office"}).status_code, 400, "no token")
+        self.assertEqual(ada.get("/welcome/6").status_code, 404, "no question about a model where there are no pictures")
+        self.assertEqual(ada.get("/welcome/0").status_code, 404)
+        self.assertEqual(ada.post("/welcome/2", data={"use": "office"}).status_code, 400, "no token")
         visitor = self.app.test_client()
         self.assertEqual(visitor.get("/welcome").status_code, 302)
         self.assertIn("/login", visitor.get("/welcome").headers["Location"])

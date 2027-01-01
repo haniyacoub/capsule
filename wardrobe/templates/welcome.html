@@ -1,19 +1,84 @@
 {% extends "base.html" %}
 {% block title %}Welcome · {{ site_name }}{% endblock %}
-{# The welcome a new customer gets after signing up (app.py, welcome): three short steps, each of which he may skip,
-   then the outfits. No tabs, no budget bar and no total: he has not chosen anything yet. What he answers is saved
-   to his profile, where he can change it later; what he skips stays unanswered, and the pages say so where it
-   matters. #}
+{# The welcome a new customer gets after signing up (app.py, welcome): a few short questions, one a page, each of
+   which he may skip, then the outfits. His sizes; what he dresses for, and in which style; the colours he likes; his
+   budget; his stores; and, where AI pictures are on, who wears his outfits in them: a model he puts together, or he
+   himself, from a photo. No tabs, no budget bar and no total: he has not chosen anything yet. What he answers is
+   saved to his profile, where he can change it later; what he skips stays unanswered, and the pages say so where it
+   matters. `what`: the question of this page; `step` of `n_steps`. #}
 {% block nav %}{% endblock %}
 {% block summary %}{% endblock %}
 {% block notices %}{% endblock %}
 {% block main %}
 {% from "_macros.html" import budget_pick %}
-<section class="card welcome">
-  <p class="welcome-step">Step {{ step }} of {{ steps|length }}</p>
-  <h1>{{ steps[step] }}</h1>
+{% set last = step == n_steps %}
+{# An account that was made for him (owner.py, `account add`): he never saw the sign-up page, where what he agrees to
+   is said under its button. So it is said here, by the buttons that take him on (auth._begin): inside their bar
+   (.welcome-go), which on a phone stays at the foot of the screen, so that the words are beside the buttons there
+   too and never under the fold. #}
+{% macro agreeing() %}
+{% if agrees %}
+<p class="muted small">By going on you agree to the <a href="{{ url_for('legal_page', name='terms') }}">terms of use</a> and confirm you are 18 or over. How {{ site_name }} uses your data: <a href="{{ url_for('legal_page', name='privacy') }}">privacy policy</a>.</p>
+{% endif %}
+{% endmacro %}
+{# The other way to end the welcome, only on its last page and only where the style chat is on (`chat_on`: it is
+   switched on and a key for the text model is set, stylechat.available): the chat on Profile, where he says it in
+   his own words. It reads as a plain link and is a button of the page's form, so that what he ticked above is saved
+   and the welcome is over, exactly as with "Show me outfits": a link alone would leave the welcome unfinished, and
+   logging in would lead back here. It comes after the buttons above it, so that Enter in the form still means "Show
+   me outfits". #}
+{% macro or_in_words() %}
+{% if last and chat_on %}
+<p class="welcome-or"><button class="quiet" name="then" value="style"{% if what == 'photo' %} formnovalidate{% endif %}>Or describe your style in your own words</button></p>
+{% endif %}
+{% endmacro %}
+<section class="card welcome" data-welcome="{{ what }}">
+  <div class="welcome-top">
+    <p class="welcome-step">Step {{ step }} of {{ n_steps }}</p>
+    {# Every question that is left, skipped at once: the welcome is over and the outfits show, as if he had pressed
+       "Skip" on each. A form of its own, so that nothing of the page's form is sent with it. Not on the last page,
+       where "Skip" is the same thing. #}
+    {% if not last %}
+    <form method="post" action="{{ url_for('welcome', step=step) }}">{{ csrf_field() }}
+      <button class="quiet" name="skip" value="all">Skip all</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="welcome-bar" aria-hidden="true"><i style="width:{{ '%.1f'|format(100 * step / n_steps) }}%"></i></div>
+  <h1>{{ title }}</h1>
+  {% if what == 'photo' %}
+  {# His own photo has a form of its own (a file is sent on its own, with consent; _photo_form.html, as on Profile),
+     which leads on from here when the photo was saved (app.py, profile_photo). What came of one that was not is said
+     here. The way on without a photo is as easy as the photo: its button belongs to the small form under it (form=)
+     and stands outside it, so that on a phone it stays in reach at the foot of the screen like "Continue" and "Skip"
+     on the other pages (app.css, .welcome-go). #}
+  {# Someone who has a photo already (he is looking through the welcome again): it is in use and stays in use, so the
+     page says that, and the way on is not "without a photo". #}
+  {% if has_photo %}
+  <p class="muted">The pictures show you in your outfits: they are drawn from the photo you gave. You can use a different one here, or delete it on your Profile.</p>
+  {% else %}
+  <p class="muted">With a photo of you, the pictures show you in your outfits, not a model. You can add one later, or delete it, on your Profile.</p>
+  {% endif %}
+  <div id="photo">
+    {% for message in get_flashed_messages(category_filter=['photo']) %}
+    <p class="flash bad" role="status">{{ message }}</p>
+    {% endfor %}
+  </div>
+  {% with in_welcome = true %}{% include "_photo_form.html" %}{% endwith %}
+  <div class="welcome-go welcome-without">
+    {{ agreeing() }}
+    {% if has_photo %}
+    <button class="btn" name="skip" value="1" form="without-photo">{{ 'Show me outfits' if last else 'Continue' }}</button>
+    {% else %}
+    <button class="btn ghost" name="skip" value="1" form="without-photo">{{ 'Show me outfits without a photo' if last else 'Continue without a photo' }}</button>
+    {% endif %}
+  </div>
+  <form class="form" id="without-photo" method="post" action="{{ url_for('welcome', step=step) }}">{{ csrf_field() }}
+    {{ or_in_words() }}
+  </form>
+  {% else %}
   <form class="form" method="post" action="{{ url_for('welcome', step=step) }}">{{ csrf_field() }}
-    {% if step == 1 %}
+    {% if what == 'sizes' %}
     <p class="muted">Your sizes decide which products count as in stock for you. You can change them later on your Profile.</p>
     {% set typed = given or {} %}
     <div class="row">
@@ -32,20 +97,7 @@
         <input type="number" name="length" min="28" max="38" inputmode="numeric" placeholder="e.g. 32" value="{{ typed.length if given else (profile.length if sizes_given else '') }}"></label>
     </div>
     <p class="muted small">Your trouser size is on the label inside your jeans: W32 L34 means waist 32, length 34.</p>
-    {% elif step == 2 %}
-    {# The budget first: on a phone it would otherwise be below all the colours, reached only by scrolling past them.
-       The five choices of Profile's Budget tab (_macros.html, budget_pick): the counts are for what his profile says
-       he dresses for, which he answers in the next step. #}
-    {{ budget_pick(budget, 'Your budget for the whole wardrobe (optional)', '' if 'use' in answered else ': you choose what you dress for in the next step') }}
-    <p class="muted small">It sizes the wardrobe we plan for you. Nothing is counted against it until you add an outfit to your wardrobe.</p>
-    <p class="muted">Tick the colours you like to wear. Your outfits are built around them, with neutral trousers and shoes.</p>
-    <fieldset class="pick-colours">
-      <legend class="sr">Colours you like</legend>
-      {% for c in COLOURS.values() %}
-      <label class="pick-colour"><input type="checkbox" name="liked" value="{{ c.key }}"{% if 'colours' in answered and c.key in profile.liked %} checked{% endif %}><i style="background:{{ c.hex }}"></i><span>{{ c.label }}</span></label>
-      {% endfor %}
-    </fieldset>
-    {% else %}
+    {% elif what == 'use' %}
     <p class="muted">The pieces your outfits are made from are planned for this. Tick any; you can change it later on your Profile.</p>
     {# The kinds of wardrobe (capsule.KIND_ORDER), as on Profile. None ticked leaves the question unanswered. #}
     <div class="kinds welcome-use" role="group" aria-label="What you dress for">
@@ -53,24 +105,54 @@
       <label class="check"><input type="checkbox" name="use" value="{{ key }}"{% if 'use' in answered and key in profile.use %} checked{% endif %}><span>{{ label }}</span></label>
       {% endfor %}
     </div>
+    {# The styles, as under the kinds on Profile: they are the style brief's styles (style.py). They change which
+       products and outfits come first, not the plan. `styles_shown` tells a form with them from one without. #}
+    <input type="hidden" name="styles_shown" value="1">
+    <fieldset class="pick" data-styles>
+      <legend>And in which style? <small>(any that fit, or none)</small></legend>
+      {% for key, label in STYLES.items() %}
+      <label><input type="checkbox" name="styles" value="{{ key }}"{% if key in brief.styles %} checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <p class="muted small">A style changes which products are picked for your pieces and which outfits you see first.</p>
+    {% elif what == 'colours' %}
+    <p class="muted">Tick the colours you like to wear. Your outfits are built around them, with neutral trousers and shoes.</p>
+    <fieldset class="pick-colours">
+      <legend class="sr">Colours you like</legend>
+      {% for c in COLOURS.values() %}
+      <label class="pick-colour"><input type="checkbox" name="liked" value="{{ c.key }}"{% if 'colours' in answered and c.key in profile.liked %} checked{% endif %}><i style="background:{{ c.hex }}"></i><span>{{ c.label }}</span></label>
+      {% endfor %}
+    </fieldset>
+    {% elif what == 'budget' %}
+    {# The five choices of Profile's Budget tab (_macros.html, budget_pick): the counts are for what his profile says
+       he dresses for, which he was asked two pages ago. #}
+    {{ budget_pick(budget, 'Your budget for the whole wardrobe (optional)') }}
+    <p class="muted small">It sizes the wardrobe we plan for you. Nothing is counted against it until you add an outfit to your wardrobe.</p>
+    {% elif what == 'stores' %}
+    {# The stores Stilsmith has products from, as on Profile's Stores tab (profile.stores_sent reads the ticks;
+       app.js 13c keeps one ticked). The stores with no products yet are not asked about here: their ticks go along
+       unseen, so that they stay as they are. #}
+    <p class="muted" id="stores-help">Your pieces are picked only from the stores you tick. Untick the ones you never buy from; at least one stays ticked. You can change this later on your Profile.</p>
+    <input type="hidden" name="stores_shown" value="1">
+    <div class="store-pick welcome-stores" role="group" aria-label="Your stores" aria-describedby="stores-help" data-store-pick>
+      {% for s in store_rows if not s.empty %}
+      <label class="check store-row"><input type="checkbox" name="stores" value="{{ s.key }}"{% if s.on %} checked{% endif %}> <span><b>{{ s.label }}</b></span></label>
+      {% endfor %}
+      <p class="flash store-said" data-store-said hidden></p>
+    </div>
+    {% for s in store_rows if s.empty and s.on %}<input type="hidden" name="stores" value="{{ s.key }}">{% endfor %}
+    {% elif what == 'model' %}
+    {# Who wears his outfits in the AI pictures: the menu of Profile's My model tab, with what it does and what is
+       sent (_model_choices.html). #}
+    {% with in_welcome = true %}{% include "_model_choices.html" %}{% endwith %}
     {% endif %}
     <div class="welcome-go">
-      <button class="btn">{{ 'Continue' if step < steps|length else 'Show me outfits' }}</button>
+      {{ agreeing() }}
+      <button class="btn">{{ 'Show me outfits' if last else 'Continue' }}</button>
       <button class="quiet" name="skip" value="1" formnovalidate>Skip</button>
     </div>
-    {# An account that was made for him (owner.py, `account add`): he never saw the sign-up page, where what he
-       agrees to is said under its button. So it is said here, by the buttons that take him on (auth._begin). #}
-    {% if agrees %}
-    <p class="muted small">By going on you agree to the <a href="{{ url_for('legal_page', name='terms') }}">terms of use</a> and confirm you are 18 or over. How {{ site_name }} uses your data: <a href="{{ url_for('legal_page', name='privacy') }}">privacy policy</a>.</p>
-    {% endif %}
-    {# The other way to answer the last step, only where the style chat is on (`chat_on`: it is switched on and a key
-       for the text model is set, stylechat.available): the chat on Profile, where he says it in his own words. It reads as a plain link
-       and is a button of this form, so that what he ticked above is saved and the welcome is over, exactly as with
-       "Show me outfits": a link alone would leave the welcome unfinished, and logging in would lead back here. It
-       comes after the two buttons above, so that Enter in the form still means "Show me outfits". #}
-    {% if step == steps|length and chat_on %}
-    <p class="welcome-or"><button class="quiet" name="then" value="style">Or describe your style in your own words</button></p>
-    {% endif %}
+    {{ or_in_words() }}
   </form>
+  {% endif %}
 </section>
 {% endblock %}

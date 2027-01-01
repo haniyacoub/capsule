@@ -389,12 +389,19 @@ def run(base: str) -> None:
                         flashes: [...document.querySelectorAll('main > .flash')].map(f => f.textContent.trim())};
             }""")
 
+        # The welcome's questions, one a page, as every customer here is asked them: AI pictures are on (a stand-in
+        # draws them) and customers may upload a photo, so the last two are the model and his photo.
+        WELCOME = ("Your sizes", "What you dress for", "Colours you like", "Your budget", "Your stores", "Your model",
+                   "Your photo")
+        SKIP = "button[name=skip][value='1']"       # "Skip"; on the last page "Show me outfits without a photo"
+
         def skip_the_welcome(where_page) -> None:
-            """A customer who has just signed up taps "Skip" on each of the welcome's three steps and is on the outfits."""
+            """A customer who has just signed up taps "Skip" on each of the welcome's pages and is on the outfits."""
             where_page.wait_for_url(base + "/welcome")
-            for step in (1, 2, 3):
-                assert f"STEP {step} OF 3" in where_page.locator("main").inner_text().upper(), f"the welcome's step {step} does not say which it is"
-                where_page.click("button:has-text('Skip')")
+            for step in range(1, len(WELCOME) + 1):
+                assert f"STEP {step} OF {len(WELCOME)}" in where_page.locator("main").inner_text().upper(), \
+                    f"the welcome's step {step} does not say which it is"
+                where_page.click(SKIP)
                 where_page.wait_for_load_state("networkidle")
             where_page.wait_for_url(base + "/outfits")
 
@@ -492,21 +499,28 @@ def run(base: str) -> None:
             page.fill("input[name=password]", PASSWORD)
             page.click("button:has-text('Create account')")
             page.wait_for_url(base + "/welcome")
-            for step, title in ((1, "Your sizes"), (2, "Colours and budget"), (3, "What you dress for")):
+            for step, title in enumerate(WELCOME, 1):
                 said = page.locator("main").inner_text()
-                assert f"STEP {step} OF 3" in said.upper() and title in said, f"the welcome's step {step} reads {said[:120]!r}"
+                assert f"STEP {step} OF {len(WELCOME)}" in said.upper() and title in said, f"the welcome's step {step} reads {said[:120]!r}"
                 assert not page.locator("#summary").count(), f"a budget bar on the welcome's step {step}, before he chose anything"
                 shown = page.locator("body").inner_text()
-                if step == 2:       # the budgets he may choose name their amounts: no price, no total
+                if title == "Your budget":      # the budgets he may choose name their amounts: no price, no total
                     shown = shown.replace(page.locator(".budget-pick").inner_text(), "")
                     expect(page.locator("#budget"), "'Other amount' opens the field for his own").to_be_hidden()
                 assert "€" not in shown, f"a price on the welcome's step {step}"
                 assert not page.locator("nav.tabs a").count(), f"tabs to leave by on the welcome's step {step}"
+                # Nothing is answered for him: no size, kind, style, colour or budget, the model's questions all on
+                # "Any", no box ticked under his photo. His stores alone come ticked: all are his until he unticks one.
                 filled = page.evaluate("""() => [...document.querySelectorAll('main input, main select')]
-                    .filter(f => f.type !== 'hidden' && (f.type === 'checkbox' || f.type === 'radio' ? f.checked : f.value))
+                    .filter(f => f.type !== 'hidden' && f.name !== 'stores'
+                                 && (f.type === 'checkbox' ? f.checked : f.type === 'radio' ? f.checked && f.value !== '' : f.value))
                     .map(f => f.name)""")
                 assert not filled, f"the welcome's step {step} comes with answers filled in for him: {filled}"
-                page.click("button:has-text('Skip')")
+                if title == "Your stores":
+                    stores = page.locator("input[type=checkbox][name=stores]")
+                    assert stores.count() >= 2 and all(box.is_checked() for box in stores.all()), \
+                        f"his stores do not all come ticked ({stores.count()} of them)"
+                page.click(SKIP)
                 page.wait_for_load_state("networkidle")
             page.wait_for_url(base + "/outfits")
             seen = top_bar(page)
@@ -4710,8 +4724,8 @@ def run(base: str) -> None:
                 assert "Not kept: " in said, f"the swapped piece is gone and the message does not say so: {said!r}"
 
         def yes_and_no_build_the_wardrobe():
-            # The wardrobe is the outfits he said yes to. A customer of his own answers the welcome (sizes, colours and a
-            # budget, what he dresses for) and is offered outfits. "Add to my wardrobe" on the first: the page says what
+            # The wardrobe is the outfits he said yes to. A customer of his own answers the welcome (sizes, what he
+            # dresses for, colours and a budget) and is offered outfits. "Add to my wardrobe" on the first: the page says what
             # was added, with Undo; the bar counts that outfit's pieces against his budget; Outfits has no word for it;
             # the Wardrobe and the shopping list hold those pieces and no others, each card saying "In 1 of your
             # outfits". The outfits offered next say what is new and what he has ("1 new piece 59 €, 4 already in your
@@ -4831,7 +4845,8 @@ def run(base: str) -> None:
                         view.goto(base + "/", wait_until="networkidle")
                         return [card.get_attribute("id").removeprefix("card-") for card in view.locator("article.slot").all()]
 
-                    # The welcome, answered: sizes, two colours and a budget of 700 €, dressing for both.
+                    # The welcome, answered: sizes, dressing for both, two colours and a budget of 700 €. His stores,
+                    # the model and his photo he skips.
                     view.goto(base + "/signup", wait_until="networkidle")
                     view.fill("input[name=email]", customer)
                     view.fill("input[name=password]", PASSWORD)
@@ -4842,15 +4857,20 @@ def run(base: str) -> None:
                         view.fill(f"input[name={name}]", size)
                     tap("button:has-text('Continue')")
                     view.wait_for_url(base + "/welcome/2")
+                    for kind in ("everyday", "office"):        # a box for each kind of wardrobe he dresses for
+                        view.locator(f"label:has(input[name=use][value={kind}])").click()
+                    tap("button:has-text('Continue')")
+                    view.wait_for_url(base + "/welcome/3")
                     for colour in ("navy", "grey"):
                         view.locator(f"label.pick-colour:has(input[value={colour}])").click()
+                    tap("button:has-text('Continue')")
+                    view.wait_for_url(base + "/welcome/4")
                     view.locator("label:has(input[name=budget_choice][value=other])").click()      # opens its field
                     view.fill("input[name=budget]", "700")
                     tap("button:has-text('Continue')")
-                    view.wait_for_url(base + "/welcome/3")
-                    for kind in ("everyday", "office"):        # a box for each kind of wardrobe he dresses for
-                        view.locator(f"label:has(input[name=use][value={kind}])").click()
-                    tap("button:has-text('Show me outfits')")
+                    view.wait_for_url(base + "/welcome/5")
+                    for _ in WELCOME[4:]:                       # his stores, the model, his photo
+                        tap(SKIP)
                     view.wait_for_url(base + "/outfits")
                     assert top_bar(view)["words"].startswith("Your wardrobe: nothing yet"), f"{where}: after the welcome the bar reads {top_bar(view)['words']!r}"
                     assert only_on_offer(), f"{where}: the row of Outfits has a word for the outfits he added: {view.locator('.toolbar').inner_text()!r}"
@@ -6412,11 +6432,11 @@ def run(base: str) -> None:
                 db.remove_owner(EMAIL)
 
         def the_welcome_leads_to_the_style_chat():
-            # Under the welcome's last step, "What you dress for", a plain line: "Or describe your style in your own
-            # words" (the style chat is on here; a stand-in answers). It reads as a link, is large enough to tap, and
-            # comes after "Show me outfits" and "Skip". Pressing it saves what he ticked, ends the welcome and opens
-            # Profile at the chat, its message field on the screen: on a phone, on a computer and with JavaScript
-            # off. Logging in later opens the outfits, not the welcome again. He has said yes to nothing, so when he
+            # On the welcome's last page (his photo), a plain line: "Or describe your style in your own words" (the
+            # style chat is on here; a stand-in answers). It reads as a link, is large enough to tap, and comes after
+            # the page's own button. Pressing it ends the welcome and opens Profile at the chat, its message field on
+            # the screen: on a phone, on a computer and with JavaScript off. What he ticked on the way (what he
+            # dresses for, with "Continue") is saved. Logging in later opens the outfits, not the welcome again. He has said yes to nothing, so when he
             # then uses a brief the page speaks of the pieces his outfits are made from and of no sum, and the bar at
             # the top still says his wardrobe is empty. Each customer is the step's own, deleted when it ends.
             words = "Or describe your style in your own words"
@@ -6435,22 +6455,18 @@ def run(base: str) -> None:
                     view.fill("input[name=password]", PASSWORD)
                     view.click("button:has-text('Create account')")
                     view.wait_for_url(base + "/welcome")
-                    for step in (1, 2):
+                    for step in range(1, len(WELCOME)):
                         assert not view.get_by_text(words).count(), f"{where}: the welcome's step {step} offers the style chat"
-                        if step == 2 and "has_touch" in more:
-                            # The budget is on the first screen, above the colours: not below all 25 of them. (Its
-                            # five choices: the first ones on the first screen, all of them above the colours.)
-                            budget = view.evaluate("""() => { const b = document.querySelector('.budget-pick').getBoundingClientRect();
-                                const first = document.querySelector('.budget-choice').getBoundingClientRect();
-                                return {first: first.bottom, bottom: b.bottom, colours: document.querySelector('.pick-colour').getBoundingClientRect().top,
-                                        screen: innerHeight}; }""")
-                            assert budget["first"] <= budget["screen"] and budget["bottom"] <= budget["colours"], \
-                                f"{where}: the welcome's budget is under the colours or off the first screen: {budget}"
-                        view.click("button:has-text('Skip')")
+                        if WELCOME[step - 1] == "What you dress for":      # ticked, and on with "Continue"
+                            view.locator("label:has(input[name=use][value=office])").click()
+                            view.click(".welcome-go button:has-text('Continue')")
+                        else:
+                            view.click(SKIP)
                         view.wait_for_load_state("networkidle")
-                    view.wait_for_url(base + "/welcome/3")
+                    view.wait_for_url(base + f"/welcome/{len(WELCOME)}")
                     line = view.get_by_role("button", name=words)
                     assert line.count() == 1, f"{where}: the welcome's last step does not offer the style chat"
+                    line.scroll_into_view_if_needed()       # (his photo's own form comes first: the line is under it)
                     seen = line.evaluate("""el => { const r = el.getBoundingClientRect(), style = getComputedStyle(el);
                         const go = document.querySelector('.welcome-go').getBoundingClientRect();
                         return {height: r.height, underlined: style.textDecorationLine.includes('underline'),
@@ -6460,9 +6476,8 @@ def run(base: str) -> None:
                     assert seen["height"] >= 44, f"{where}: the line is {seen['height']:.0f}px high to tap"
                     assert seen["underlined"] and seen["plain"], f"{where}: the line does not read as a plain link: {seen}"
                     assert seen["after"] and seen["on_screen"] and seen["inside"] and seen["wide"] <= size[0], \
-                        f"{where}: the line is not under the two buttons, whole on the first screen: {seen}"
+                        f"{where}: the line is not under the page's button, whole on the screen once he has scrolled to it: {seen}"
                     assert "€" not in view.locator("body").inner_text(), f"{where}: a price on the welcome's last step"
-                    view.locator("label:has(input[name=use][value=office])").click()
                     line.click()
                     view.wait_for_load_state("networkidle")
                     assert view.url == base + "/profile#style", f"{where}: the line leads to {view.url}"
@@ -6509,6 +6524,175 @@ def run(base: str) -> None:
                 finally:
                     context.close()
                     delete_a_steps_customer(who)
+
+        def the_welcome_one_question_a_page():
+            # The welcome a new customer gets, on a phone (390 x 664, by touch) and on a computer: seven questions, one
+            # a page. Every page says which it is, with a line as long as he has come, and is no wider than the screen.
+            # On a phone the buttons that lead on are in reach without scrolling on every page (they stay at the foot
+            # of the screen while a longer question scrolls under them), each 44px to tap, and "Skip all" too. He
+            # answers them all: his sizes; what he dresses for, and a style; colours, as dots to tap (a ring on each
+            # he chose); a budget; his stores, where the last one ticked stays ticked; the model; and his own photo,
+            # with the box ticked. Then the outfits, which say the photo was saved, and Profile holds every answer. A
+            # second customer presses "Skip all" on the first page and is on the outfits with nothing answered. Both
+            # customers are the step's own, deleted when it ends.
+            for where, size, more in (("on a phone", (390, 664), {"is_mobile": True, "has_touch": True}),
+                                      ("on a computer", (1280, 860), {})):
+                phone = "has_touch" in more
+                who, other = f"quiz-{size[0]}-" + EMAIL, f"quiz-skips-{size[0]}-" + EMAIL
+                context = browser.new_context(viewport={"width": size[0], "height": size[1]}, **more)
+                try:
+                    view = context.new_page()
+                    view.on("pageerror", lambda e: failures.append(f"script error: {e}"))
+                    view.on("response", lambda r: failures.append(f"{r.status} {r.request.method} {r.url.replace(base, '')[:100]}")
+                            if r.status >= 400 and r.url.startswith(base) else None)
+
+                    def press(target) -> None:
+                        target.scroll_into_view_if_needed()
+                        (target.tap() if phone else target.click())
+
+                    def on(selector: str = ".welcome-go button.btn") -> None:
+                        """The button that leads on, pressed: back when the next page is there."""
+                        with view.expect_navigation(wait_until="networkidle"):
+                            press(view.locator(selector).first)
+
+                    def the_page(step: int) -> None:
+                        """The page as it opens: which question it is, its buttons in reach, nothing too wide."""
+                        view.wait_for_url(base + ("/welcome" if step == 1 else f"/welcome/{step}"))
+                        seen = view.evaluate("""() => { const box = el => el.getBoundingClientRect();
+                            const reach = b => { const r = box(b); return {text: b.textContent.trim(), top: r.top, bottom: r.bottom, height: r.height, left: r.left, right: r.right}; };
+                            const all = document.querySelector('.welcome-top button'), bar = document.querySelector('.welcome-bar i');
+                            return {step: document.querySelector('.welcome-step').textContent.trim(), title: document.querySelector('.welcome h1').textContent.trim(),
+                                    go: [...document.querySelectorAll('.welcome-go button')].map(reach), all: all && reach(all),
+                                    bar: box(bar).width / box(bar.parentElement).width, wide: document.documentElement.scrollWidth, tall: innerHeight}; }""")
+                        last = step == len(WELCOME)
+                        assert seen["step"].upper() == f"STEP {step} OF {len(WELCOME)}" and seen["title"] == WELCOME[step - 1], \
+                            f"{where}: the welcome's page {step} says {seen['step']!r}, {seen['title']!r}"
+                        assert abs(seen["bar"] - step / len(WELCOME)) < 0.01, f"{where}, {seen['title']}: the line is not as long as he has come ({seen['bar']:.2f})"
+                        assert seen["wide"] <= size[0], f"{where}, {seen['title']}: the page is {seen['wide']}px wide"
+                        assert [b["text"] for b in seen["go"]] == (["Show me outfits without a photo"] if last else ["Continue", "Skip"]), \
+                            f"{where}, {seen['title']}: the buttons that lead on are {[b['text'] for b in seen['go']]}"
+                        assert (seen["all"] is None) == last and (last or seen["all"]["text"] == "Skip all"), \
+                            f"{where}, {seen['title']}: 'Skip all' is {seen['all']}"
+                        reach = seen["go"] + ([] if last else [seen["all"]])
+                        assert all(b["height"] >= 44 for b in reach), f"{where}, {seen['title']}: a button is under 44px to tap: {reach}"
+                        if phone:
+                            assert all(0 <= b["top"] and b["bottom"] <= seen["tall"] and 0 <= b["left"] and b["right"] <= size[0] for b in reach), \
+                                f"{where}, {seen['title']}: a button that leads on is not on the first screen: {reach}"
+
+                    view.goto(base + "/signup", wait_until="networkidle")
+                    view.fill("input[name=email]", who)
+                    view.fill("input[name=password]", PASSWORD)
+                    view.click("button:has-text('Create account')")
+                    the_page(1)                                 # his sizes
+                    view.select_option("select[name=top_size]", "L")
+                    for name, value in (("shoe", "44"), ("waist", "34"), ("length", "32")):
+                        view.fill(f"input[name={name}]", value)
+                    on()
+                    the_page(2)                                 # what he dresses for, and in which style
+                    for kind in ("everyday", "street"):
+                        press(view.locator(f"label:has(input[name=use][value={kind}])"))
+                    press(view.locator("[data-styles] label:has-text('Minimal')"))
+                    on()
+                    the_page(3)                                 # the colours he likes: dots to tap
+                    dots = view.evaluate("""() => [...document.querySelectorAll('.pick-colour')].map(l => { const r = l.getBoundingClientRect(), d = l.querySelector('i').getBoundingClientRect();
+                        return {left: r.left, top: r.top, width: r.width, height: r.height, dot: d.width}; })""")
+                    assert len(dots) >= 20 and all(d["dot"] >= 32 and d["width"] >= 44 and d["height"] >= 44 for d in dots), \
+                        f"{where}: a colour is too small to tap: {[d for d in dots if d['dot'] < 32 or d['width'] < 44 or d['height'] < 44][:3]}"
+                    if phone:
+                        rows = len({round(d["top"]) for d in dots})
+                        assert rows <= 6, f"{where}: the colours stand in {rows} rows: the page is a long list again"
+                    for colour in ("navy", "grey", "white"):
+                        press(view.locator(f"label.pick-colour:has(input[value={colour}])"))
+                    ringed = view.evaluate("""() => [...document.querySelectorAll('.pick-colour')].filter(l => getComputedStyle(l.querySelector('i')).outlineStyle !== 'none'
+                        && parseFloat(getComputedStyle(l.querySelector('i')).outlineWidth) >= 2).map(l => l.querySelector('input').value).sort()""")
+                    assert ringed == ["grey", "navy", "white"], f"{where}: the colours with a ring are {ringed}"
+                    on()
+                    the_page(4)                                 # his budget
+                    press(view.locator("label.budget-choice", has_text="Solid"))
+                    on()
+                    the_page(5)                                 # his stores: all ticked; the last one ticked stays
+                    boxes = view.locator("input[type=checkbox][name=stores]")
+                    names = boxes.evaluate_all("bs => bs.map(b => b.value)")
+                    assert len(names) >= 2 and all(box.is_checked() for box in boxes.all()), f"{where}: his stores do not all come ticked: {names}"
+                    for name in names:
+                        press(view.locator(f"label.store-row:has(input[value='{name}'])"))
+                    left = boxes.evaluate_all("bs => bs.filter(b => b.checked).map(b => b.value)")
+                    assert left == names[-1:], f"{where}: with every store unticked, the ones still ticked are {left}"
+                    said = view.locator("[data-store-said]")
+                    expect(said, "that one store stays ticked is not said").to_be_visible()
+                    for name in names[1:-1]:                    # all but the first are his again
+                        press(view.locator(f"label.store-row:has(input[value='{name}'])"))
+                    on()
+                    the_page(6)                                 # the model
+                    for group, value in (("build", "athletic"), ("skin", "tan"), ("hair", "black"), ("cut", "short"), ("beard", "stubble")):
+                        press(view.locator(f'.pick label:has(input[name="{group}"][value="{value}"])'))
+                    on()
+                    the_page(7)                                 # his photo
+                    photo = HOME / f"quiz-{size[0]}.png"
+                    photo.write_bytes(picture(900, 1200, (170, 140, 120)))
+                    view.set_input_files("[data-photo-form] input[type=file]", str(photo))
+                    view.wait_for_selector("[data-photo-form] [data-photo-ready]:not(.bad) img:not([hidden])")
+                    agree = view.locator("[data-photo-form] input[name=agree]")
+                    assert not agree.is_checked(), f"{where}: the box under his photo comes ticked"
+                    press(view.locator("[data-photo-form] label.check"))
+                    assert agree.is_checked(), f"{where}: a tap on the box's words does not tick it"
+                    on("[data-photo-form] button")
+                    view.wait_for_url(base + "/outfits")
+                    flashes = " / ".join(view.locator("main > .flash").all_inner_texts())
+                    assert "Photo saved. Pictures drawn from now on show you." in flashes, f"{where}: after his photo the outfits say {flashes!r}"
+                    # Every answer is on Profile (and the budget's own page).
+                    view.goto(base + "/profile", wait_until="networkidle")
+                    assert not view.locator("main .not-given").count(), \
+                        f"{where}: he answered everything, and Profile says {view.locator('main .not-given').all_inner_texts()}"
+                    given = view.evaluate("""() => ({top: document.querySelector('select[name=top_size]').value, shoe: document.querySelector('input[name=shoe]').value,
+                        use: [...document.querySelectorAll('input[name=use]:checked')].map(i => i.value),
+                        styles: [...new Set([...document.querySelectorAll('input[name=styles]:checked')].map(i => i.value))],
+                        liked: document.querySelector('input[name=liked]').value,
+                        off: [...document.querySelectorAll('input[name=stores]:not([data-empty]):not(:checked)')].map(i => i.value),
+                        model: [...document.querySelectorAll('.pick input[type=radio]:checked')].filter(i => i.value).map(i => i.name + '=' + i.value).sort(),
+                        photo: document.querySelectorAll('.me img').length})""")
+                    assert given == {"top": "L", "shoe": "44", "use": ["everyday", "street"], "styles": ["minimal"],
+                                     "liked": "white, grey, navy", "off": names[:1], "photo": 1,
+                                     "model": ["beard=stubble", "build=athletic", "cut=short", "hair=black", "skin=tan"]}, \
+                        f"{where}: what he answered in the welcome, as Profile has it: {given}"
+                    view.goto(base + "/budget", wait_until="networkidle")
+                    chosen = view.locator("input[name=budget_choice]:checked").get_attribute("value")
+                    assert chosen == "600", f"{where}: the budget he chose in the welcome is {chosen!r} on its own page"
+                finally:
+                    context.close()
+                    delete_a_steps_customer(who)
+                # "Skip all" on the first page: the outfits, with nothing answered, and no welcome when he logs in.
+                context = browser.new_context(viewport={"width": size[0], "height": size[1]}, **more)
+                try:
+                    view = context.new_page()
+                    view.on("pageerror", lambda e: failures.append(f"script error: {e}"))
+                    view.goto(base + "/signup", wait_until="networkidle")
+                    view.fill("input[name=email]", other)
+                    view.fill("input[name=password]", PASSWORD)
+                    view.click("button:has-text('Create account')")
+                    view.wait_for_url(base + "/welcome")
+                    view.select_option("select[name=top_size]", "XL")       # typed, then "Skip all": not kept
+                    with view.expect_navigation(wait_until="networkidle"):
+                        all_of_them = view.locator(".welcome-top button")
+                        (all_of_them.tap() if phone else all_of_them.click())
+                    assert view.url == base + "/outfits", f"{where}: 'Skip all' led to {view.url}"
+                    view.goto(base + "/profile", wait_until="networkidle")
+                    assert view.locator("main .not-given").count() >= 1 and view.input_value("select[name=top_size]") != "XL", \
+                        f"{where}: after 'Skip all' Profile does not say what he has not given, or kept a size he never sent"
+                    again = browser.new_context()
+                    try:
+                        back = again.new_page()
+                        back.goto(base + "/login", wait_until="networkidle")
+                        back.fill("input[name=email]", other)
+                        back.fill("input[name=password]", PASSWORD)
+                        back.click("button:has-text('Log in')")
+                        back.wait_for_load_state("networkidle")
+                        assert back.url == base + "/outfits", f"{where}: after 'Skip all', logging in leads to {back.url}"
+                    finally:
+                        again.close()
+                finally:
+                    context.close()
+                    delete_a_steps_customer(other)
 
         def the_style_chat():
             # Profile, "What do you dress for?": six styles to tick beside Everyday/Office/Streetwear. Below, "Describe your
@@ -7494,6 +7678,7 @@ def run(base: str) -> None:
                  ("Profile is a character screen", profile_is_a_character_screen),
                  ("the store picker: only the stores ticked", the_store_picker),
                  ("the welcome's last step leads to the style chat", the_welcome_leads_to_the_style_chat),
+                 ("the welcome: one question a page, all of them answered", the_welcome_one_question_a_page),
                  ("the style chat: his words, a brief he confirms", the_style_chat),
                  ("colours picked by tapping swatches", colours_by_tapping_swatches),
                  ("one tap fills a piece the list has nothing for", one_tap_colour),

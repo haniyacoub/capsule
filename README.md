@@ -225,7 +225,7 @@ them is titled "Street", and Outfits has a Street filter for a customer who tick
 the kinds he ticked, and the page opens on his only kind, or on All where he ticked several. Under the boxes on Profile
 a kind his budget does not reach yet is said with the budget it joins at ("Streetwear joins at about 346 €").
 
-The budget's own page (`/budget`, one tap from the top of Outfits) and the welcome's second step offer five budgets, `[presets]` in the same file: Starter 150 €,
+The budget's own page (`/budget`, one tap from the top of Outfits) and the welcome's question about the budget offer five budgets, `[presets]` in the same file: Starter 150 €,
 Basic 300 €, Solid 600 €, Full 1,000 €+ and "Other amount", which opens a field for any amount. Beside each is about
 how many pieces it plans for what he dresses for, worked out by the rule above, and where a kind of wardrobe waits at
 it, the budget it joins at ("Office joins at about 206 €"). The budget is part of what plans the wardrobe, like the
@@ -763,6 +763,13 @@ To start over, stop the app and delete the `data/` folder.
 
 ## Good to know
 
+- **A new account starts with a few questions**, one a page (`/welcome`,
+  `wardrobe/templates/welcome.html`): his sizes, what he dresses for and in
+  which style, the colours he likes, his budget, his stores and, where AI
+  pictures are on, who wears his outfits in them: a model he puts together, or
+  he himself, from a photo. Each can be skipped, and "Skip all" skips the ones
+  that are left. What he answers is saved as the Profile page would save it;
+  anyone can go through them again at `/welcome`.
 - **Swapping a candidate locks it**, so the price level and slider can't undo
   a manual choice. Tap the lock to hand the slot back to automatic.
 - **If nothing reaches the minimum quality**, the slot shows the best-scoring
