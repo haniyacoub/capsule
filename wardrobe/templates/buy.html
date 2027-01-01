@@ -4,7 +4,9 @@
 {% block summary %}{% endblock %}
 {% block main %}
 {% from "_macros.html" import icon %}
-<p class="crumb"><a href="{{ url_for('outfits_page', at=outfit.sig) }}">{{ icon('back') }} Back to the outfit</a></p>
+{# The way back: to the outfit where it is shown. One he added is under My outfits, in My wardrobe; one he has not
+   added is on Outfits (app.py, outfits_buy). #}
+<p class="crumb"><a href="{{ back }}">{{ icon('back') }} Back to the outfit</a></p>
 
 <h1 class="page-title">Buy this outfit</h1>
 {# After the swap for a product sold out in his size: what changed, with Undo (_changed.html). #}

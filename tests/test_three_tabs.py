@@ -148,6 +148,30 @@ class MyOutfitsIsPartOfMyWardrobe(WithPictures, AppCase):
         not_his = self.client.get(full, query_string={"outfit": other.key}).data.decode()
         self.assertIn(f'<a href="/outfits#outfit-{other.key}">', not_his)
 
+    def test_buy_this_outfit_of_one_he_added_stays_in_my_wardrobe(self):
+        # "Buy this outfit" under an outfit of his lit the Outfits tab and led back to Outfits. An outfit he added is
+        # part of My wardrobe: that tab is lit, and the way back leads to it under My outfits.
+        crumb = re.compile(r'<p class="crumb"><a href="([^"]+)">.*?</svg> Back to the outfit</a></p>', re.S)
+        mine = self.client.get("/my-outfits").data.decode()
+        self.assertIn(f'href="/outfits/buy?at={self.outfit.sig}">Buy this outfit</a>', mine)
+        page = self.client.get("/outfits/buy", query_string={"at": self.outfit.sig}).data.decode()
+        self.assertEqual(crumb.search(page).group(1), f"/my-outfits#outfit-{self.key}")
+        self.assertIn('<a href="/" class="on" aria-current="page">My wardrobe</a>', page)
+        self.assertNotIn('<a href="/outfits" class="on"', page)
+        # One he has not added is an outfit on offer: Outfits, as before.
+        other = some_outfits(2)[1]
+        page = self.client.get("/outfits/buy", query_string={"at": other.sig}).data.decode()
+        self.assertEqual(crumb.search(page).group(1).replace("&amp;", "&"), f"/outfits?at={other.sig}")
+        self.assertIn('<a href="/outfits" class="on" aria-current="page">Outfits</a>', page)
+        # Added from its Buy page ("Add to my wardrobe" there), it is his from then on; taken out again, it is not.
+        self.client.post("/outfits/save", data={"key": other.key, "sig": other.sig, "want": "save", "on": "buy"})
+        page = self.client.get("/outfits/buy", query_string={"at": other.sig}).data.decode()
+        self.assertEqual(crumb.search(page).group(1), f"/my-outfits#outfit-{other.key}")
+        self.client.post("/outfits/save", data={"key": other.key, "sig": other.sig, "want": "remove", "on": "buy"})
+        page = self.client.get("/outfits/buy", query_string={"at": other.sig}).data.decode()
+        self.assertEqual(crumb.search(page).group(1).replace("&amp;", "&"), f"/outfits?at={other.sig}")
+        self.assertIn('<a href="/outfits" class="on" aria-current="page">Outfits</a>', page)
+
     def test_a_change_made_there_comes_back_there(self):
         # Take out, and Undo: both stay in My outfits (app.outfits_save, on=saved).
         out = self.client.post("/outfits/save", data={"key": self.key, "want": "remove", "on": "saved"})

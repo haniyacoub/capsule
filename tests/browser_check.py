@@ -3517,6 +3517,13 @@ def run(base: str) -> None:
             page.locator(f"{first} .about-actions a").first.click()
             page.wait_for_load_state("networkidle")
             assert "/outfits/buy" in page.url, f"'Buy this outfit' under My outfits led to {page.url}"
+            # An outfit he added is part of My wardrobe: on its Buy page that tab is lit (it was Outfits), and the way
+            # back leads to the outfit under My outfits.
+            lit = [" ".join(text.split()) for text in page.locator("nav.tabs a.on").all_inner_texts()]
+            crumb = page.locator("p.crumb a")
+            assert lit == ["My wardrobe"] and crumb.inner_text().strip() == "Back to the outfit" \
+                and (crumb.get_attribute("href") or "").startswith("/my-outfits#outfit-"), \
+                f"the Buy page of an outfit he added: the tab lit is {lit}, the way back leads to {crumb.get_attribute('href')!r}"
             assert "not in your wardrobe yet" not in page.locator("main").inner_text(), "the Buy page of an outfit he added says it is not in his wardrobe"
             assert page.locator(".buy").count() >= 2, "the buy page lists nothing"
             words = page.locator("main").inner_text()

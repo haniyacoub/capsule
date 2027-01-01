@@ -1490,13 +1490,18 @@ def create_app() -> Flask:
 
     @app.get("/outfits/buy")
     def outfits_buy():
-        """Everything in one outfit as a list to buy from, store by store."""
+        """Everything in one outfit as a list to buy from, store by store. An outfit he added is part of My wardrobe:
+        that tab is lit, and the way back leads to it under My outfits (my_outfits). One he has not added is an
+        outfit on offer: Outfits is lit, and the way back leads to it there."""
         w = selection.build()
         outfit = outfits.find_by_sig(w, request.args.get("at", ""))
         if outfit is None:
             abort(404)
         db.note_event("buy", once_in=db.SITTING)           # for the owner's count of a trial (trial.py)
-        return page("buy.html", w=w, tab="outfits", outfit=outfit, sl=export.build(w, only=outfit.slots),
+        his = next((fav["key"] for fav in db.list_saved() if fav["sig"] == outfit.sig), None)   # as My outfits has it
+        back = url_for("my_outfits", _anchor=f"outfit-{his}") if his else url_for("outfits_page", at=outfit.sig)
+        return page("buy.html", w=w, tab="wardrobe" if his else "outfits", back=back,
+                    outfit=outfit, sl=export.build(w, only=outfit.slots),
                     adds=yes.adds(w, outfit),       # whether it is in his wardrobe yet, and what it would add
                     said=change_said(w, outfit, "buy"), **your_sizes())
 
