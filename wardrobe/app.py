@@ -2554,9 +2554,31 @@ def create_app() -> Flask:
         at = request.form.get("at", "")[:400]       # pressed on one outfit's Buy page
         return redirect(url_for("outfits_buy", at=at) if at else url_for("list_page"))
 
-    # ── The welcome: three short steps for a new customer, each of which he may skip ─────────────
+    # ── The welcome: a few short questions for a new customer, each of which he may skip ─────────
 
-    WELCOME = {1: "Your sizes", 2: "Colours and budget", 3: "What you dress for"}
+    # The questions in their order, each on a page of its own, with that page's title. Who wears his outfits in the
+    # AI pictures (the model, his own photo) is asked only where it means something (welcome_steps).
+    WELCOME = {"sizes": "Your sizes", "use": "What you dress for", "colours": "Colours you like",
+               "budget": "Your budget", "stores": "Your stores", "model": "Your model", "photo": "Your photo"}
+
+    def welcome_steps() -> list[str]:
+        """The welcome's questions as this customer is asked them: the model only where AI pictures are on, and his own
+        photo only where customers may upload one (config/looks.toml, pictures.photos)."""
+        steps = [key for key in WELCOME if key not in ("model", "photo")]
+        if looks.service() is not None:
+            steps.append("model")
+            if looks.load_rules()["pictures"]["photos"]:
+                steps.append("photo")
+        return steps
+
+    def welcome_over(then: str = ""):
+        """The welcome is over (its last question answered or skipped, or all that were left skipped at once): logging
+        in no longer leads to it. On to the outfits; or, with "Or describe your style in your own words" where the
+        style chat is on, to the chat on Profile."""
+        db.set_setting("welcome", "done")
+        if then == "style" and stylechat.available():
+            return redirect(url_for("profile_page") + "#style")
+        return redirect(url_for("outfits_page"))
 
     def as_sent(profile: dict) -> dict:
         """A saved profile as the Profile form would send it, so that one step's answers can be read with the same
@@ -2576,73 +2598,104 @@ def create_app() -> Flask:
     @app.route("/welcome", defaults={"step": 1}, methods=["GET", "POST"])
     @app.route("/welcome/<int:step>", methods=["GET", "POST"])
     def welcome(step: int):
-        """Sizes; colours and budget; what he dresses for. Each step saves what he answered to his profile, as the
-        Profile page would, and leaves the rest unanswered; "Skip" answers nothing. Then the outfits, or, from the
-        last step where the style chat is on, the chat on Profile ("Or describe your style in your own words"). No
-        total and no budget bar here: he has not chosen anything yet."""
-        if step not in WELCOME:
+        """His sizes; what he dresses for, and in which style; the colours he likes; his budget; his stores; and,
+        where AI pictures are on, who wears his outfits in them: a model he puts together, or he himself, from a
+        photo. One question a page. Each saves what he answered, as the Profile page would, and leaves the rest
+        unanswered; "Skip" answers nothing, and "Skip all" none of those that are left. Then the outfits, or, from
+        the last question where the style chat is on, the chat on Profile ("Or describe your style in your own
+        words"). No total and no budget bar here: he has not chosen anything yet."""
+        steps = welcome_steps()
+        if not 1 <= step <= len(steps):
             abort(404)
+        what = steps[step - 1]
         current = profile_mod.load()
         # An account that was made for him (owner.py, `account add`): what he agrees to is said by the buttons here.
         agrees = bool(db.get_setting(auth.AGREES))
 
         def onwards():
-            if step < len(WELCOME):
+            if step < len(steps):
                 return redirect(url_for("welcome", step=step + 1))
-            db.set_setting("welcome", "done")
-            # "Or describe your style in your own words", under the last step where the style chat is on: the
-            # welcome ends as it does with "Show me outfits" (what he ticked is saved, logging in no longer leads
-            # here), and he is on Profile, at the chat.
-            if request.form.get("then") == "style" and stylechat.available():
-                return redirect(url_for("profile_page") + "#style")
-            return redirect(url_for("outfits_page"))
+            return welcome_over(request.form.get("then", ""))
+
+        def shown(given: dict | None = None):
+            """The question's page. `given`: sizes he typed that could not be saved yet, shown again."""
+            chosen = looks.service()
+            more: dict = {}
+            if what == "use":
+                more = {"STYLES": style.styles(), "brief": style.stored()}
+            elif what == "budget":
+                more = {"budget": budget_choices(current)}
+            elif what == "stores":
+                more = {"store_rows": store_rows(current)}
+            elif what == "model":
+                model = person.load()
+                more = {"groups": person.GROUPS, "model": model, "own_body": person.own_body(current),
+                        "model_words": person.describe(model, current)[0] or looks.load_rules()["text"]["model"]}
+            elif what == "photo":
+                more = {"videos_on": chosen is not None and videos.service() is not None,
+                        "has_photo": person.photo() is not None}
+            return render_template(
+                "welcome.html", step=step, what=what, n_steps=len(steps), title=WELCOME[what], profile=current,
+                plain=True, agrees=agrees, given=given, answered=profile_mod.answered(current),
+                sizes_given=given is None and not profile_mod.sizes_unconfirmed(current),
+                chat_on=stylechat.available(), drawn_by=chosen.label if chosen else "the AI service", **more)
 
         if request.method in ("GET", "HEAD"):
-            return render_template("welcome.html", step=step, steps=WELCOME, profile=current, plain=True,
-                                   agrees=agrees, sizes_given=not profile_mod.sizes_unconfirmed(current),
-                                   answered=profile_mod.answered(current), given=None,
-                                   chat_on=stylechat.available(),
-                                   budget=budget_choices(current) if step == 2 else None)
+            return shown()
         form = request.form
-        if form.get("skip") == "1":
+        if form.get("skip") == "all":
+            return welcome_over()
+        # (His photo is sent by a form of its own, to profile_photo: what reaches this page from that question is
+        # "Skip", or the way to the style chat.)
+        if form.get("skip") == "1" or what == "photo":
             return onwards()
         profile_mod.answer()        # from here on what he answered is noted one by one (profile.answered)
         sent = as_sent(current)
         questions: list[str] = []
         given: dict[str, str] = {}
-        if step == 1:
+        if what == "sizes":
             given = {key: form.get(key, "").strip() for key in profile_mod.SIZES}
             if any(given.values()) and not all(given.values()):
                 missing = [profile_mod.SIZE_NAMES[key] for key in profile_mod.SIZES if not given[key]]
                 flash(f"Still missing: {', '.join(missing)}. Not sure? Skip this step and give your sizes later.")
-                return render_template("welcome.html", step=step, steps=WELCOME, profile=current, plain=True,
-                                       agrees=agrees, sizes_given=False, answered=profile_mod.answered(current),
-                                       given=given), 400
+                return shown(given), 400
             if not any(given.values()):
                 return onwards()
             sent.update(given)
-        elif step == 2:
-            liked = [key for key in form.getlist("liked") if key in colours.COLOURS]
+        elif what == "use":
+            kinds = profile_mod.kinds_sent(form)        # none ticked: what he dresses for stays unanswered
+            if kinds:
+                sent["use"] = kinds
+                questions.append("use")
+        elif what == "colours":
+            ticked = [key for key in form.getlist("liked") if key in colours.COLOURS]
+            # The order of his colours counts (the first counts most: Profile numbers them as he taps), and the boxes
+            # here come in the page's order. So the colours he had already chosen and ticks again keep their order,
+            # and new ones follow: someone who only looks through the welcome again changes nothing, and his plan is
+            # not rebuilt. (The colours a new account starts with are not his choice: there the page's order stands.)
+            his = [key for key in current.get("liked") or [] if key in ticked] if "colours" in profile_mod.answered(current) else []
+            liked = his + [key for key in ticked if key not in his]
             if liked:
                 sent["liked"] = ", ".join(colours.get(key).label.lower() for key in liked)
                 sent["refused"] = ", ".join(colours.get(key).label.lower() for key in current.get("refused") or []
                                             if key not in liked)
                 questions.append("colours")
+        elif what == "budget":
             budget = profile_mod.budget_sent(form) or ""      # a preset chosen, or the amount of "Other amount"
             if profile_mod.given_budget(budget) is not None:
                 sent["budget"] = budget
                 questions.append("budget")
             elif budget.strip():        # "0", or not a number: no budget was given
                 flash(profile_mod.NOT_A_BUDGET)
-        else:
-            kinds = profile_mod.kinds_sent(form)        # none ticked: what he dresses for stays unanswered
-            if kinds:
-                sent["use"] = kinds
-                questions.append("use")
         new, notes = profile_mod.from_form(sent, current)
+        if what == "stores":
+            # The stores he left ticked (profile.stores_sent, as Profile's Stores tab reads them). With none ticked, or
+            # only stores that have no products yet, his stores stay as they were, and the next page says so.
+            new["stores_off"], note = profile_mod.stores_sent(form, current)
+            notes += [note] if note else []
         for note in notes:
             flash(note)
-        if step == 1:
+        if what == "sizes":
             if profile_mod.same_sizes(new, {**current, **given}):
                 profile_mod.confirm_sizes()     # he typed them, also where they are the sizes pages start with
             else:
@@ -2651,10 +2704,17 @@ def create_app() -> Flask:
                 new = current
         profile_mod.answer(*questions)
         if not profile_mod.same_answers(new, current):
+            shared.stores_unticked(current, new)        # (a piece locked to a product of a store he unticked: unlocked)
             profile_mod.save(new)
             shapes_plan = ("liked", "refused", "use", "budget")     # (the budget sizes the plan: config/budget.toml)
             if any(current[key] != new[key] for key in shapes_plan) and not plan_edited():
                 rebuild_plan(new, current)
+        if what == "use" and "styles_shown" in form:
+            # The styles ticked under the kinds are the style brief's styles, as on Profile: they change which products
+            # and outfits come first, never the plan, so they are saved after it.
+            style.set_styles(form.getlist("styles"))
+        if what == "model" and any(group in form for group in person.GROUPS):
+            person.save(person.clean(form))
         return onwards()
 
     # ── The model in the AI pictures: a description, or your own photo (person.py) ──
@@ -2669,7 +2729,14 @@ def create_app() -> Flask:
 
     @app.post("/profile/photo")
     def profile_photo():
-        back = redirect(url_for("profile_page") + "#photo")
+        """His own photo: sent from Profile's My model tab, or as the welcome's last question (the form says
+        then=welcome: a fixed word, never an address). What came of it is said where he lands: beside the photo's
+        form on Profile; from the welcome, on that question's page if it was not saved, and over the outfits if it
+        was (the welcome goes on from that question, as its own buttons do)."""
+        steps = welcome_steps() if request.form.get("then") == "welcome" else []
+        asked = "photo" in steps        # sent from the welcome, which has that question for him
+        back = redirect(url_for("welcome", step=steps.index("photo") + 1) if asked
+                        else url_for("profile_page") + "#photo")
         if request.form.get("remove") == "1":       # always possible, also once uploads were switched off
             looks.forget_photo(db.uid())
             flash("Your photo and the pictures made from it are deleted.", "photo")
@@ -2692,6 +2759,11 @@ def create_app() -> Flask:
                 db.set_setting("photo_consent", PHOTO_CONSENT)
                 videos.agreed_with_the_photo(videos_shown)
                 looks.forget_pictures_of(db.uid())      # those showed the previous photo
+            if problem is None and asked:
+                flash("Photo saved. Pictures drawn from now on show you.")      # over the outfits, or the next question
+                if steps[-1] == "photo":
+                    return welcome_over()
+                return redirect(url_for("welcome", step=steps.index("photo") + 2))
             flash(f"Not saved. {problem}" if problem
                   else "Photo saved. Pictures drawn from now on show you.", "photo")
         return back

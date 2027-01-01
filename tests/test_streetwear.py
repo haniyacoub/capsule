@@ -579,22 +579,22 @@ class TickingOnProfile(AppCase):
 
 class TickingInTheWelcome(AppCase):
     def test_the_same_boxes_and_what_he_ticks_is_saved(self):
-        page = self.client.get("/welcome/3").get_data(as_text=True)
+        page = self.client.get("/welcome/2").get_data(as_text=True)
         boxes = re.findall(r'<input type="checkbox" name="use" value="(\w+)"( checked)?><span>([^<]+)</span>', page)
         self.assertEqual(boxes, [("everyday", "", "Everyday"), ("office", "", "Office"), ("street", "", "Streetwear")],
                          "none ticked while he has not answered")
-        self.client.post("/welcome/2", data={"budget_choice": "300", "budget": ""})
-        self.client.post("/welcome/3", data={"use": ["street", "everyday"]})
+        self.client.post("/welcome/4", data={"budget_choice": "300", "budget": ""})
+        self.client.post("/welcome/2", data={"use": ["street", "everyday"]})
         self.assertEqual((profile_mod.load()["use"], "use" in profile_mod.answered()), (["everyday", "street"], True))
         self.assertEqual(ids(db.list_slots()), ids(plan(["everyday", "street"], 300)), "the plan follows")
-        page = self.client.get("/welcome/3").get_data(as_text=True)
+        page = self.client.get("/welcome/2").get_data(as_text=True)
         self.assertIn('<input type="checkbox" name="use" value="street" checked>', page)
-        # His budget's counts in step 2 are for his kinds now.
+        # His budget's counts, two pages on, are for his kinds now.
         self.assertIn("About how many pieces each plans for everyday and streetwear.",
-                      said(self.client.get("/welcome/2").get_data(as_text=True)))
+                      said(self.client.get("/welcome/4").get_data(as_text=True)))
 
     def test_none_ticked_leaves_the_question_unanswered(self):
-        self.client.post("/welcome/3", data={})
+        self.client.post("/welcome/2", data={})
         self.assertEqual((profile_mod.load()["use"], profile_mod.answered()), (["everyday", "office"], set()))
 
 

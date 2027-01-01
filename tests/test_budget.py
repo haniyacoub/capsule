@@ -543,23 +543,22 @@ class TheFiveChoices(AppCase):
         self.assertEqual((profile_mod.load()["budget"], profile_mod.budget_known()), (350, True))
 
     def test_the_welcome_offers_the_same_five_and_a_choice_plans_the_wardrobe(self):
-        page = self.client.get("/welcome/2").get_data(as_text=True)
+        page = self.client.get("/welcome/4").get_data(as_text=True)      # (1 his sizes, 2 what he dresses for, 3 his colours)
         self.assertEqual([label for _, _, label in choices(page)], [
             "Starter 150 € about 7 pieces Office joins at about 206 €", "Basic 300 € about 9 pieces",
             "Solid 600 € about 12 pieces", "Full 1,000 €+ about 17 pieces", "Other amount"])
         said = html.unescape(page_words(page))
-        self.assertIn("About how many pieces each plans for everyday and the office: you choose what you dress for in "
-                      "the next step.", said)
+        self.assertIn("About how many pieces each plans for everyday and the office.", said)
         self.assertIn("It sizes the wardrobe we plan for you.", said)
-        self.assertLess(page.index('class="budget-pick"'), page.index('class="pick-colours"'), "above the colours")
-        self.client.post("/welcome/2", data={"budget_choice": "150", "budget": ""})
+        self.assertNotIn('class="pick-colours"', page, "the colours have a page of their own")
+        self.client.post("/welcome/4", data={"budget_choice": "150", "budget": ""})
         self.assertEqual((profile_mod.load()["budget"], profile_mod.answered()), (150, {"budget"}))
         self.assertEqual(capsule.count(db.list_slots()), 7, "the plan of 150 €")
-        self.client.post("/welcome/2", data={"budget_choice": "other", "budget": "1500"})
+        self.client.post("/welcome/4", data={"budget_choice": "other", "budget": "1500"})
         self.assertEqual(capsule.count(db.list_slots()), 24, "the plan of 1,500 €")
-        # Once he has said what he dresses for, the counts are for that, and the line says so plainly.
-        self.client.post("/welcome/3", data={"use": "everyday"})
-        page = self.client.get("/welcome/2").get_data(as_text=True)
+        # Once he has said what he dresses for (the page before the colours), the counts are for that.
+        self.client.post("/welcome/2", data={"use": "everyday"})
+        page = self.client.get("/welcome/4").get_data(as_text=True)
         self.assertIn("About how many pieces each plans for everyday wear.", html.unescape(page_words(page)))
         self.assertEqual([value for value, on, _ in choices(page) if on], ["other"])
 

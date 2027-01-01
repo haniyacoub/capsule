@@ -754,15 +754,19 @@ class AccountsMadeForPeople(BehindAccess):
         page = bea.get("/welcome", headers=by("bea@example.com"))
         self.assertEqual(page.status_code, 200, "the welcome itself, not a loop")
         html = page.get_data(as_text=True)
-        self.assertIn("Step 1 of 3", words(html))
+        self.assertIn("Step 1 of 5", words(html))
         # He never saw the sign-up page: what he agrees to is said here, by the buttons that take him on.
         self.assertIn("By going on you agree to the terms of use and confirm you are 18 or over.", words(html))
         self.assertIn('href="/legal/terms"', html)
         self.assertIn('href="/legal/privacy"', html)
         self.assertRegex(self.cli("account", "list"), r"bea@example\.com\s+made .+, opened")
-        # The welcome is three steps, each of which he may skip, then his outfits: as for anyone new.
-        for step, onwards in (("/welcome", "/welcome/2"), ("/welcome/2", "/welcome/3"), ("/welcome/3", "/outfits")):
+        # The welcome is a few questions, each of which he may skip, then his outfits: as for anyone new.
+        for step, onwards in (("/welcome", "/welcome/2"), ("/welcome/2", "/welcome/3"), ("/welcome/3", "/welcome/4"),
+                              ("/welcome/4", "/welcome/5"), ("/welcome/5", "/outfits")):
             self.assertIn("By going on you agree", self.said(bea, step))
+            # … in the bar with the buttons, which on a phone stays at the foot of the screen: never under the fold.
+            self.assertRegex(bea.get(step, headers=by("bea@example.com")).get_data(as_text=True),
+                             r'<div class="welcome-go">\s*<p class="muted small">By going on you agree')
             answer = self.post(bea, step, skip="1")
             self.assertEqual((answer.status_code, answer.headers["Location"]), (302, onwards))
         # From then on the front door is his own pages, with no log-in and no welcome in between.

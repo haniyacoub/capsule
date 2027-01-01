@@ -668,8 +668,9 @@ class OutfitsIsHome(ProductionCase):
 
 
 class StartsWithAWelcome(ProductionCase):
-    """A new customer is asked three short things first (his sizes; colours and budget; what he dresses for), each
-    of which he may skip, and then shown outfits. Nothing on the way looks like a total of his own: no budget bar
+    """A new customer is asked a few short things first, one a page (his sizes, what he dresses for, his colours, his
+    budget, his stores; where AI pictures are on, also who wears his outfits), each of which he may skip, and then
+    shown outfits. Nothing on the way looks like a total of his own: no budget bar
     with figures, no "over budget", and no box of example values to make his. (What the welcome's steps save, and
     what a yes to an outfit does, is tested in test_yes.py.)"""
 
@@ -690,14 +691,14 @@ class StartsWithAWelcome(ProductionCase):
         with ada.session_transaction() as session:
             self.assertNotIn("_flashes", session, "no message to read before the welcome")
         first = ada.get("/welcome").data.decode()
-        self.assertIn("Step 1 of 3", first)
+        self.assertIn("Step 1 of 5", first)
         self.assertEqual(re.findall(r"<h1[^>]*>([^<]*)</h1>", first), ["Your sizes"])
         self.assertNotIn('id="summary"', first, "no budget bar in the welcome: he has not chosen anything yet")
         self.assertNotIn("€", first)
-        # Skipped three times, he is on the outfits. The bar says his wardrobe is empty; nothing is his total.
-        for step in (1, 2, 3):
+        # Skipped five times, he is on the outfits. The bar says his wardrobe is empty; nothing is his total.
+        for step in (1, 2, 3, 4, 5):
             skipped = self.post(ada, "/welcome" if step == 1 else f"/welcome/{step}", skip="1")
-            self.assertEqual(skipped.headers["Location"], f"/welcome/{step + 1}" if step < 3 else "/outfits")
+            self.assertEqual(skipped.headers["Location"], f"/welcome/{step + 1}" if step < 5 else "/outfits")
         page = ada.get("/outfits").data.decode()
         self.assertNotIn("Make them mine", page)
         self.assertNotIn("Starter outfits", page)
@@ -722,7 +723,9 @@ class StartsWithAWelcome(ProductionCase):
         self.assertEqual(lands(), "/welcome")
         self.post(ada, "/welcome", skip="1")
         self.assertEqual(lands(), "/welcome", "he is not through it yet")
-        self.post(ada, "/welcome/3", skip="1")
+        self.post(ada, "/welcome/4", skip="1")
+        self.assertEqual(lands(), "/welcome", "nor after any question but the last")
+        self.post(ada, "/welcome/5", skip="1")
         self.assertEqual(lands(), "/outfits")
 
     def test_the_first_profile_save_shows_the_outfits_and_his_budget_is_his(self):
