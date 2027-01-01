@@ -492,9 +492,11 @@ class AnOutfitsPicture(WithExamplePictures):
         # A dot on each piece, named by the piece alone.
         dots = re.findall(r'<a class="spot[^"]*" href="/signup\?why=shop" aria-label="([^"]+)"', mine)
         self.assertEqual(dots, re.findall(r'<span class="piece-text"><b>([^<]+)</b>', mine))
-        # … and dots they stay, on a phone too: a visitor is shown no store's photo, so none is in a dot.
+        # … and no more than dots: for a visitor a dot leads to the sign-up page, so nothing says where on the man a
+        # tap would open a piece, and nothing tells him to tap the clothes.
         self.assertIn('<div class="spots">', mine)
-        self.assertNotIn("spots side", page)
+        for said in ("spots side", "data-area", "tap-hint", "on=man"):
+            self.assertNotIn(said, page)
         self.assertNotIn("look-pic", shown[second.key], "drawn from someone's photo: never shown to a visitor")
         self.assertNotIn(theirs, page)
         for outfit in shown.values():

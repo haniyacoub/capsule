@@ -67,53 +67,58 @@ class TheDots(unittest.TestCase):
         self.assertIn("if (!inRow(vid)) shut(vid);", JS)
 
 
-class ThePhotosDownTheSide(unittest.TestCase):
-    """On a phone each dot is the piece's own photo instead, in one column on the picture's right edge (app.css,
-    ".spots.side"; the walk-through measures it: "on a phone the pieces' photos stand down the picture's side")."""
+class TheClothesOnTheMan(unittest.TestCase):
+    """On a touch screen a tap on the garment itself opens its piece (app.js 6f; the walk-through taps a real picture:
+    "on a phone a tap on the man opens the piece he tapped"). Nothing is laid over the man for it, and the dots are
+    dots on a phone too."""
 
-    def column(self) -> str:
-        """The rules that make the dots a column of photos: among the phone's rules, where nothing hovers, in a box
-        wide enough."""
-        phone = CSS.index("@media (max-width: 759.98px) {\n  .slide { position: relative; }")
-        end = CSS.index("\n}\n", phone)
-        touch = CSS.index("  @media (hover: none) {\n    @container (min-width: 215px) {\n      .spots.side {", phone)
-        self.assertLess(touch, end, "the column is not among the rules for a phone")
-        return CSS[touch:CSS.index("\n    }\n", touch)]
+    def tapped(self) -> str:
+        """The part of the script that opens the piece under a tap (6f)."""
+        return JS[JS.index("  // 6f. "):JS.index("  // 7. AI pictures")]
 
-    def test_only_where_no_pointer_hovers(self):
-        # With a mouse (a narrow window on a computer) the dots wait for the pointer as ever, and the arrow beside
-        # the outfit stands on the picture's edge, where the column would be: both are for (hover: hover).
-        self.column()
-        self.assertEqual(CSS.count(".spots.side {"), 2, "the column, and its foot on a wider picture: nowhere else")
-        self.assertIn("@media (hover: hover) and (pointer: fine) {\n  .reel-nav { display: inline-flex; }", CSS)
-
-    def test_where_the_dots_are_dots_the_photo_in_them_is_out_of_sight(self):
-        self.assertIn("display: none", rule(".spot .pic"))
-        # … and it is shown by one rule only: the column's, on a phone.
-        self.assertEqual(len(re.findall(r"\.spot \.pic \{ display: block", CSS)), 1)
-        self.assertIn(".spots.side .spot .pic { display: block", self.column())
-
-    def test_the_column_is_on_the_right_edge_and_never_says_whether_there_are_dots(self):
-        column = re.search(r"\.spots\.side \{([^}]*)\}", self.column()).group(1)
-        for said in ("right: var(--s-2)", "left: auto", "width: clamp(36px, 14cqw, 46px)", "top: var(--side-top)"):
-            self.assertIn(said, column)
-        # Whether an outfit has dots at all (none over a pose, a surrounding or a video) stays with the dots' own
-        # rules: the column changes where they stand and how they look, never `display` on .spots.
-        self.assertNotIn("display", column)
+    def test_on_a_phone_the_dots_are_dots(self):
+        # The column of the pieces' photos that stood on the picture's edge on a phone is gone: nothing there but
+        # the dots, and nothing hides them on a touch screen.
+        for gone in (".spots.side", ".spot .pic", "--side-top", "--side-foot"):
+            self.assertNotIn(gone, CSS)
+        self.assertEqual(CSS.count(".spot { opacity: 0; }"), 1, "hidden at rest somewhere else than with a mouse")
         self.assertIn(".stage:has(.look-pic.more) .spots { display: none; }", CSS)
         self.assertIn(".stage:has(.vid.on) .spots", CSS)
 
-    def test_the_photos_share_the_room_between_see_it_move_and_the_label(self):
-        photo = re.search(r"\.spots\.side \.spot, \.spots\.side \.spot\.low \{([^}]*)\}", self.column()).group(1)
-        self.assertIn("height: min(58px, calc((150cqw - var(--side-top) - var(--side-foot) - 4px * (var(--n) - 1)) / var(--n)))", photo)
-        for said in ("position: relative", "left: auto", "top: auto", "border-radius: 0", "background: #fff"):
-            self.assertIn(said, photo)
+    def test_only_a_finger_and_never_the_touch_that_brought_the_dots_out(self):
+        tapped = self.tapped()
+        self.assertIn("if (!finger || broughtOut || e.defaultPrevented", tapped)
+        self.assertIn("finger = e.pointerType === 'touch';", JS)
+        self.assertEqual(JS.count("broughtOut = true;"), 1)
+        self.assertLess(JS.index("slide.classList.add('touched')"), JS.index("broughtOut = true;"))
 
-    def test_a_photo_has_no_label_over_it_and_no_dot_in_it(self):
-        column = self.column()
-        self.assertIn(".spots.side .spot .tip { display: none; }", column)
-        self.assertIn(".spots.side .spot::before { content: none; }", column)
-        self.assertIn("object-fit: contain", column, "the whole product, never cropped")
+    def test_it_presses_the_pieces_dot_and_only_where_a_dot_opens_the_pop_up(self):
+        tapped = self.tapped()
+        self.assertIn("dot.click();", tapped)
+        self.assertIn(""".querySelectorAll('.spot[hx-target="#piece-body"]')""", tapped)
+        # From the innermost layer outwards: a shirt's collar before the jumper over it, that before the coat.
+        self.assertIn("return dots.reverse().find((dot) => boxes(dot.dataset.area).some((box) => inBox(x, y, box))) || null;", tapped)
+        self.assertIn("if (!frame || !visible(frame)) return null;", tapped)       # another picture, a video: no dots
+        # What can be tapped on the picture keeps its own tap, and the words on the picture are not the man.
+        self.assertIn("e.target.closest('a, button, input, label, video, .band')", tapped)
+        self.assertIn(".about-head h2, .about-head .board-cost, .look-pic .ai-chip", tapped)
+
+    def test_the_taps_are_heard_on_the_outfits_box_not_on_the_page(self):
+        # iOS sends a tap on a picture to the page's script only as far as something that counts as tappable.
+        self.assertIn("looks.addEventListener('click', (e) => {\n    if (!finger || broughtOut", self.tapped())
+        self.assertIn(".stage .look-pic:not(.more) img { cursor: pointer;", CSS)
+
+    def test_the_hint_is_for_touch_screens_takes_no_tap_and_keeps_clear_of_his_head(self):
+        self.assertIn("display: none", rule(".tap-hint"))
+        touch = CSS[CSS.index("@media (hover: none) {\n  .tap-hint {"):]
+        touch = touch[:touch.index("\n}\n")]
+        hint = re.search(r"\.tap-hint \{([^}]*)\}", touch).group(1)
+        for said in ("display: block", "left: var(--s-2)", "top: var(--s-2)", "max-width: calc(40% - var(--s-2))"):
+            self.assertIn(said, hint)
+        self.assertIn(".stage:has(.band) .tap-hint { display: none; }", touch)
+        self.assertRegex(CSS, r"\.spots \{ display: none;[^}]*pointer-events: none; \}")       # … which the hint, one of them, inherits
+        self.assertNotIn("pointer-events", hint)
+        self.assertIn("looks.querySelectorAll('.tap-hint').forEach((hint) => hint.remove());", JS)
 
 
 if __name__ == "__main__":

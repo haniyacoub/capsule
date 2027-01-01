@@ -65,6 +65,9 @@ LEGAL_PAGES = {"impressum": "Impressum", "privacy": "Privacy policy", "terms": "
 # While videos are on, the box's words also say that pictures of him go to Google for videos: those words have
 # their own date, videos.CONSENT, which is stored beside this one (videos.agreed_with_the_photo).
 PHOTO_CONSENT = "2026-11-15"
+# The setting that says he has opened a piece from an outfit's AI picture (its dot, or a tap on the garment): until
+# then the picture says "Tap the clothes" on touch screens (outfits_piece, outfits.html).
+TAPS_CLOTHES = "taps_clothes"
 
 
 def bootstrap() -> None:
@@ -1438,11 +1441,16 @@ def create_app() -> Flask:
                     # The outfits he looks at are drawn without a tap while today's of that kind last (so many a
                     # day): every outfit without a picture is marked for it (_look.html), and the server decides
                     # again when the page asks (drawn_by_itself).
-                    auto_today=looks_on and draws_by_itself())
+                    auto_today=looks_on and draws_by_itself(),
+                    # Until he has opened a piece from a picture once: "Tap the clothes" on it (outfits_piece).
+                    tap_hint=looks_on and not db.get_setting(TAPS_CLOTHES))
 
     @app.get("/outfits/piece")
     def outfits_piece():
-        """The pop-up for one piece of an outfit: what it is, and what could take its place."""
+        """The pop-up for one piece of an outfit: what it is, and what could take its place.
+
+        Opened from the piece's dot on the AI picture, or by a tap on the garment itself (on=man, outfits.html), it
+        also notes that he knows the clothes on the man can be tapped: the hint on the picture is shown no more."""
         if guests.is_guest():
             return guest_piece()
         w = selection.build()
@@ -1451,6 +1459,8 @@ def create_app() -> Flask:
         view = w.get(slot_id)
         if outfit is None or view is None or slot_id not in outfit.slots:
             abort(409, "That outfit changed in the meantime — reload the page.")
+        if request.args.get("on") == "man" and not db.get_setting(TAPS_CLOTHES):
+            db.set_setting(TAPS_CLOTHES, True)
         swaps, without = outfits.alternatives(w, outfit, slot_id)
         every = outfits.all_outfits(w)
         worn = sum(1 for o in every if slot_id in o.slots)
